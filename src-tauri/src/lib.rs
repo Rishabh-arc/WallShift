@@ -44,7 +44,7 @@ pub fn run() {
         .setup(|app| {
             let settings = settings::load_settings(app.handle());
             logging::info(format!(
-                "ShufflePaper {} starting — mode={}, interval={} min, folder={}, context_rules={}, pause_on_fullscreen={}",
+                "WallShift {} starting — mode={}, interval={} min, folder={}, context_rules={}, pause_on_fullscreen={}",
                 env!("CARGO_PKG_VERSION"),
                 settings.mode,
                 settings.interval_minutes,

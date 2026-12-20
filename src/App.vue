@@ -224,7 +224,7 @@ const days = ["M", "T", "W", "T", "F", "S", "S"];
 <template>
   <main ref="mainElement" class="h-[800px] min-h-[800px] max-h-[800px] w-full box-border bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-6 flex flex-col font-sans overflow-hidden border-2 border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl">
     <header @mousedown="startDrag" class="flex shrink-0 items-center justify-between mb-5 cursor-move">
-      <h1 class="text-xl font-bold pointer-events-none">ShufflePaper</h1>
+      <h1 class="text-xl font-bold pointer-events-none">WallShift</h1>
       <div class="flex items-center gap-2 z-10" @mousedown.stop>
         <button @click="cycleTheme" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700" title="Theme"><component :is="effectiveTheme === 'dark' ? Moon : Sun" class="w-5 h-5" /></button>
         <button @click="hideWindow" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-red-500 hover:text-white" title="Close to tray"><X class="w-5 h-5" /></button>

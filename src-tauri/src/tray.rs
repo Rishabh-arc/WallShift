@@ -17,7 +17,7 @@ use tauri::{
 /// unchanged until the app was restarted.
 fn run_off_main_thread(name: &str, task: impl FnOnce() + Send + 'static) {
     if let Err(err) = thread::Builder::new()
-        .name(format!("shufflepaper-{name}"))
+        .name(format!("wallshift-{name}"))
         .spawn(task)
     {
         logging::error(format!("could not spawn {name} task: {err}"));
@@ -51,7 +51,7 @@ pub fn create_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(icon) = icon {
         TrayIconBuilder::with_id("main-tray")
             .icon(icon)
-            .tooltip("ShufflePaper")
+            .tooltip("WallShift")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| match event.id.as_ref() {

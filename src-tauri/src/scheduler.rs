@@ -145,7 +145,7 @@ fn update_tray_tooltip(
     } else {
         "Automatic"
     };
-    let text = format!("ShufflePaper — {label} — {profile}");
+    let text = format!("WallShift — {label} — {profile}");
 
     // Only touch the tray when the text actually changed: the tray API
     // round-trips to the UI thread, and this used to happen once per second.

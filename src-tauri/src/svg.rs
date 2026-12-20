@@ -136,7 +136,7 @@ fn cache_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::temp_dir()));
-    base.join("ShufflePaper").join("svg-cache")
+    base.join("WallShift").join("svg-cache")
 }
 
 #[cfg(test)]
@@ -158,7 +158,7 @@ mod tests {
 
     fn write_temp_svg(name: &str, contents: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "shufflepaper-svg-test-{}",
+            "wallshift-svg-test-{}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();

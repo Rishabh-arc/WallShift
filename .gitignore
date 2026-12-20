@@ -63,3 +63,9 @@ coverage/
 
 # Misc
 *.local
+
+# Plan workspace
+.superpowers/
+
+# Upstream inspection clone
+upstream-shufflepaper/

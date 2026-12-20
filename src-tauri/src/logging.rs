@@ -5,7 +5,7 @@
 //! "leaves no log at all" is impossible to diagnose after the fact, so every
 //! interesting event is also appended to a rotating file:
 //!
-//!   %LOCALAPPDATA%\ShufflePaper\logs\shufflepaper.log
+//!   %LOCALAPPDATA%WallShiftogswallshift.log
 //!
 //! Failures are also mirrored into `AppState::last_error` so they show up in
 //! the UI instead of only on disk.
@@ -27,9 +27,9 @@ pub fn log_path() -> &'static Path {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-        let dir = base.join("ShufflePaper").join("logs");
+        let dir = base.join("WallShift").join("logs");
         let _ = fs::create_dir_all(&dir);
-        dir.join("shufflepaper.log")
+        dir.join("wallshift.log")
     })
 }
 
@@ -67,7 +67,7 @@ pub fn error(message: impl AsRef<str>) {
 }
 
 /// Keep the log from growing without bound: one previous file is retained as
-/// `shufflepaper.log.1`.
+/// `wallshift.log.1`.
 fn rotate_if_needed(path: &Path) {
     let too_big = fs::metadata(path)
         .map(|meta| meta.len() > MAX_LOG_BYTES)
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn log_path_is_created_under_app_data() {
         let path = log_path();
-        assert!(path.ends_with("shufflepaper.log"));
+        assert!(path.ends_with("wallshift.log"));
         assert!(path.parent().map(|p| p.exists()).unwrap_or(false));
     }
 

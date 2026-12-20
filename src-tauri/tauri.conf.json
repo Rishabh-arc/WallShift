@@ -1,8 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/schema.json",
-  "productName": "shuffle-paper",
-  "version": "0.4.0",
-  "identifier": "com.shuffle-paper.dev",
+  "productName": "WallShift",
+  "version": "0.1.0",
+  "identifier": "com.wallshift.app",
+  "mainBinaryName": "WallShift",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -13,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ShufflePaper",
+        "title": "WallShift",
         "width": 480,
         "height": 800,
         "resizable": false,
