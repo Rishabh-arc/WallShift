@@ -4,6 +4,7 @@ mod db;
 mod library;
 mod fullscreen;
 mod history;
+mod ids;
 mod logging;
 mod paths;
 mod power;

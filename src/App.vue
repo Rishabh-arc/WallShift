@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, onErrorCaptured, watchEffect } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import Sidebar from "./components/Sidebar.vue";
+import TopBar from "./components/TopBar.vue";
 import DashboardView from "./views/DashboardView.vue";
 import CollectionView from "./views/CollectionView.vue";
 import HistoryView from "./views/HistoryView.vue";
@@ -72,20 +72,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex h-screen w-screen overflow-hidden bg-bg text-text">
-    <Sidebar />
-    <main class="relative min-w-0 flex-1 overflow-hidden">
+  <div class="flex h-screen w-screen flex-col overflow-hidden bg-bg text-text">
+    <TopBar />
+    <main class="relative min-h-0 min-w-0 flex-1 overflow-hidden">
       <div
         v-if="state.status?.last_error && state.activeView !== 'dashboard'"
-        class="absolute inset-x-0 top-0 z-20 border-b border-danger/40 bg-danger/10 px-4 py-2 text-xs text-danger"
+        class="absolute left-1/2 top-3 z-30 w-max max-w-[80%] -translate-x-1/2 rounded-full bg-surface px-4 py-2 text-xs text-danger ring-1 ring-danger/35 shadow-float"
       >
         {{ state.status.last_error }}
       </div>
-      <DashboardView v-if="state.activeView === 'dashboard'" />
-      <CollectionView v-else-if="state.activeView === 'collection'" />
-      <HistoryView v-else-if="state.activeView === 'history'" />
-      <ProfilesView v-else-if="state.activeView === 'profiles'" />
-      <SettingsView v-else-if="state.activeView === 'settings'" />
+      <Transition name="view" mode="out-in">
+        <DashboardView v-if="state.activeView === 'dashboard'" key="dashboard" />
+        <CollectionView v-else-if="state.activeView === 'collection'" key="collection" />
+        <HistoryView v-else-if="state.activeView === 'history'" key="history" />
+        <ProfilesView v-else-if="state.activeView === 'profiles'" key="profiles" />
+        <SettingsView v-else key="settings" />
+      </Transition>
     </main>
   </div>
 </template>

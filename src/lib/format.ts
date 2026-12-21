@@ -1,11 +1,11 @@
 /** URL of the cached thumbnail served by the `wshift://` protocol. */
-export function thumbUrl(id: number): string {
-  return `http://wshift.localhost/thumb/${id}`;
+export function thumbUrl(id: string): string {
+  return `http://wshift.localhost/thumb/${encodeURIComponent(id)}`;
 }
 
 /** URL of the original image served by the `wshift://` protocol. */
-export function imageUrl(id: number): string {
-  return `http://wshift.localhost/image/${id}`;
+export function imageUrl(id: string): string {
+  return `http://wshift.localhost/image/${encodeURIComponent(id)}`;
 }
 
 export function formatBytes(n: number): string {
@@ -30,6 +30,31 @@ export function formatDateTime(unixSecs: number): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+export function formatTime(unixSecs: number): string {
+  if (!unixSecs) return "—";
+  return new Date(unixSecs * 1000).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** "Today", "Yesterday", or a full local date for history group headings. */
+export function dayLabel(unixSecs: number): string {
+  const date = new Date(unixSecs * 1000);
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayMs = 86_400_000;
+  if (startOfDay === startOfToday) return "Today";
+  if (startOfDay === startOfToday - dayMs) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
   });
 }
 

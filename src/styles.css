@@ -2,76 +2,205 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./assets/fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./assets/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --c-bg: 15 17 21;
-  --c-surface: 23 26 33;
-  --c-raised: 31 36 48;
-  --c-border: 42 48 64;
-  --c-text: 230 233 239;
-  --c-muted: 139 148 167;
-  --c-accent: 91 140 255;
-  --c-success: 63 185 122;
-  --c-warning: 224 162 60;
-  --c-danger: 229 83 75;
-  --radius-sm: 10px;
-  --radius-lg: 14px;
+  /* Darkroom: warm signal amber on cool charcoal. */
+  --c-bg: 14 15 19;
+  --c-surface: 22 24 32;
+  --c-raised: 32 35 46;
+  --c-line: 43 46 60;
+  --c-line-strong: 70 75 96;
+  --c-text: 244 241 234;
+  --c-muted: 158 156 170;
+  --c-accent: 255 178 63;
+  --c-accent-fg: 33 20 4;
+  --c-success: 111 224 168;
+  --c-warning: 246 196 83;
+  --c-danger: 255 118 112;
   color-scheme: dark;
 }
 
 html.light {
-  --c-bg: 243 245 249;
-  --c-surface: 255 255 255;
-  --c-raised: 238 241 247;
-  --c-border: 214 220 231;
-  --c-text: 24 28 38;
-  --c-muted: 100 110 130;
-  --c-accent: 64 110 235;
-  --c-success: 36 150 96;
-  --c-warning: 186 128 30;
-  --c-danger: 200 60 54;
+  /* Daylight studio: paper and ink with a burnt-amber stamp. */
+  --c-bg: 241 239 233;
+  --c-surface: 252 251 248;
+  --c-raised: 233 230 222;
+  --c-line: 217 213 202;
+  --c-line-strong: 182 177 165;
+  --c-text: 25 26 31;
+  --c-muted: 108 106 116;
+  --c-accent: 196 86 10;
+  --c-accent-fg: 255 248 236;
+  --c-success: 30 138 92;
+  --c-warning: 158 100 10;
+  --c-danger: 197 52 46;
   color-scheme: light;
 }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+    overflow: hidden;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgb(var(--c-accent) / 0.3);
+  }
+
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  input,
+  select,
+  textarea {
+    user-select: text;
+  }
+
+  /* Thin, quiet scrollbars. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-line-strong) / 0.6) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-line-strong) / 0.55);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
 }
 
-body {
-  background-color: rgb(var(--c-bg));
-  color: rgb(var(--c-text));
-  font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
+@layer components {
+  .panel {
+    @apply rounded-xl bg-surface ring-1 ring-line;
+  }
+
+  .field {
+    @apply h-10 w-full rounded-[10px] bg-bg px-3 text-sm text-text ring-1 ring-line outline-none transition placeholder:text-muted/60 focus:ring-2 focus:ring-accent/70;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium text-muted;
+  }
+
+  .alert-danger {
+    @apply rounded-[12px] bg-danger/10 px-4 py-3 text-[13px] text-danger ring-1 ring-danger/25;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none;
+  }
+
+  .kbd-focus {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg;
+  }
 }
 
-@keyframes fade-in {
+/* View transitions: one quiet entrance, no scattered motion. */
+.view-enter-active,
+.view-leave-active {
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+.view-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+}
+.view-leave-to {
+  opacity: 0;
+}
+
+@keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-
-.fade-in {
-  animation: fade-in 120ms ease-out;
+.rise {
+  animation: rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-/* Thin, theme-aware scrollbars. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(var(--c-border)) transparent;
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
 }
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--c-raised) / 0.6) 0%,
+    rgb(var(--c-raised)) 40%,
+    rgb(var(--c-raised) / 0.6) 80%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
 }
-*::-webkit-scrollbar-thumb {
-  background: rgb(var(--c-border));
-  border-radius: 999px;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

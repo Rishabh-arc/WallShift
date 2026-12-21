@@ -14,6 +14,7 @@ use crate::state::CurrentWallpaper;
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct HistoryEntry {
     pub id: i64,
+    #[serde(with = "crate::ids::single")]
     pub image_id: u64,
     pub path: String,
     pub file_name: String,

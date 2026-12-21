@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { FolderOpen, Save, Briefcase } from "lucide-vue-next";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { FolderOpen, Save } from "lucide-vue-next";
 import * as api from "../lib/api";
 import { useAppState } from "../lib/store";
 import type { Profile } from "../lib/types";
+import Button from "../components/ui/Button.vue";
+import Switch from "../components/ui/Switch.vue";
+import Segmented from "../components/ui/Segmented.vue";
+import SelectField from "../components/ui/SelectField.vue";
 
 const { state, loadSettings, refreshStatus, updateSettings } = useAppState();
 
@@ -20,10 +24,35 @@ let savedTimer: number | undefined;
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+const hourOptions = computed(() =>
+  Array.from({ length: 24 }, (_, hour) => ({
+    value: String(hour),
+    label: `${String(hour).padStart(2, "0")}:00`,
+  })),
+);
+
+const startModel = computed({
+  get: () => String(startHour.value),
+  set: (value: string) => {
+    startHour.value = Number(value);
+  },
+});
+
+const endModel = computed({
+  get: () => String(endHour.value),
+  set: (value: string) => {
+    endHour.value = Number(value);
+  },
+});
+
 onMounted(async () => {
   if (!state.settings) await loadSettings().catch(() => {});
   if (!state.status) await refreshStatus().catch(() => {});
   syncFromSettings();
+});
+
+onUnmounted(() => {
+  if (savedTimer) window.clearTimeout(savedTimer);
 });
 
 function syncFromSettings() {
@@ -36,14 +65,31 @@ function syncFromSettings() {
   endHour.value = s.work_end_hour;
 }
 
-const enabled = computed({
-  get: () => state.settings?.context_rules_enabled ?? false,
-  set: (value: boolean) => {
-    save({ context_rules_enabled: value });
+const enabled = computed(() => state.settings?.context_rules_enabled ?? false);
+
+const forceMode = computed(() => state.settings?.force_mode ?? null);
+
+const forceModel = computed({
+  get: () => forceMode.value ?? "Automatic",
+  set: (value: string) => {
+    changeForceMode(value);
   },
 });
 
-const forceMode = computed(() => state.settings?.force_mode ?? null);
+const modeOptions = [
+  { value: "Automatic", label: "Automatic" },
+  { value: "Work", label: "Work" },
+  { value: "Personal", label: "Personal" },
+];
+
+const modeHint = computed(() => {
+  if (forceMode.value === "Work") return "Work is forced until you switch back to Automatic.";
+  if (forceMode.value === "Personal") {
+    return "Personal is forced until you switch back to Automatic.";
+  }
+  if (!enabled.value) return "Profiles are off. Automatic uses your main wallpaper folder.";
+  return `Follows the schedule. Active now: ${state.status?.active_profile || "Automatic"}.`;
+});
 
 async function pickFolder(target: "work" | "personal") {
   error.value = "";
@@ -65,7 +111,7 @@ async function save(patch: Parameters<typeof updateSettings>[0] = {}) {
     syncFromSettings();
     saved.value = true;
     if (savedTimer) window.clearTimeout(savedTimer);
-    savedTimer = window.setTimeout(() => (saved.value = false), 1500);
+    savedTimer = window.setTimeout(() => (saved.value = false), 1800);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -96,163 +142,126 @@ async function changeForceMode(value: string) {
 </script>
 
 <template>
-  <div class="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto p-6 fade-in">
-    <header>
-      <h1 class="text-xl font-semibold tracking-tight">Profiles</h1>
-      <p class="mt-0.5 text-sm text-muted">
-        Use one folder for work hours and another for personal time. Missing folders fall back to
-        the main wallpaper folder.
-      </p>
-    </header>
-
-    <div v-if="error" class="rounded-sm border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-      {{ error }}
-    </div>
-
-    <section class="flex items-center justify-between rounded-lg border border-border bg-surface p-4">
-      <div>
-        <div class="text-sm font-semibold">Enable Profiles</div>
-        <div class="mt-0.5 text-xs text-muted">
-          Switch folders automatically by weekday and time of day.
+  <div class="h-full overflow-y-auto">
+    <div class="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-7 pb-10 pt-6">
+      <header class="flex items-end justify-between gap-3">
+        <div>
+          <h1 class="font-display text-[28px] font-semibold leading-tight tracking-[-0.025em]">
+            Profiles
+          </h1>
+          <p class="mt-1 max-w-[560px] text-[13px] leading-relaxed text-muted">
+            Use one folder for work hours and another for personal time. Missing folders fall back
+            to the main wallpaper folder.
+          </p>
         </div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="enabled"
-        class="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-        :class="enabled ? 'bg-accent' : 'bg-raised'"
-        :disabled="saving"
-        @click="enabled = !enabled"
-      >
-        <span
-          class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all"
-          :class="enabled ? 'left-[22px]' : 'left-0.5'"
+      </header>
+
+      <div v-if="error" class="alert-danger">{{ error }}</div>
+
+      <section class="panel flex items-center justify-between gap-4 p-5">
+        <div>
+          <div class="text-sm font-semibold">Use profiles</div>
+          <div class="mt-0.5 text-[13px] text-muted">
+            Switch folders automatically by weekday and time of day.
+          </div>
+        </div>
+        <Switch
+          :model-value="enabled"
+          :disabled="saving"
+          aria-label="Use profiles"
+          @update:model-value="(value) => save({ context_rules_enabled: value })"
         />
-      </button>
-    </section>
+      </section>
 
-    <section class="flex items-center gap-3 rounded-lg border border-border bg-surface p-4">
-      <Briefcase class="h-5 w-5 text-accent" />
-      <div>
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-muted">Active profile</div>
-        <div class="mt-0.5 text-sm font-semibold">
-          {{ state.status?.active_profile || (enabled ? "Automatic" : "Profiles off") }}
+      <section class="panel flex flex-col gap-5 p-6">
+        <h2 class="font-display text-[17px] font-semibold tracking-[-0.015em]">Folders</h2>
+        <div>
+          <label class="field-label" for="work-folder">Work folder</label>
+          <div class="flex gap-2">
+            <input
+              id="work-folder"
+              type="text"
+              readonly
+              :value="workFolder || 'Not set'"
+              class="field min-w-0 flex-1 text-muted"
+            />
+            <Button variant="secondary" @click="pickFolder('work')">
+              <FolderOpen class="h-4 w-4" />
+              Browse
+            </Button>
+          </div>
         </div>
-      </div>
-    </section>
-
-    <section class="space-y-4 rounded-lg border border-border bg-surface p-4">
-      <h2 class="text-sm font-semibold">Folders</h2>
-      <div>
-        <label class="mb-1 block text-xs font-medium text-muted">Work folder</label>
-        <div class="flex gap-2">
-          <input
-            type="text"
-            readonly
-            :value="workFolder || 'Not configured'"
-            class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-2 text-sm hover:bg-raised"
-            @click="pickFolder('work')"
-          >
-            <FolderOpen class="h-4 w-4" />
-            Browse
-          </button>
+        <div>
+          <label class="field-label" for="personal-folder">Personal folder</label>
+          <div class="flex gap-2">
+            <input
+              id="personal-folder"
+              type="text"
+              readonly
+              :value="personalFolder || 'Not set'"
+              class="field min-w-0 flex-1 text-muted"
+            />
+            <Button variant="secondary" @click="pickFolder('personal')">
+              <FolderOpen class="h-4 w-4" />
+              Browse
+            </Button>
+          </div>
         </div>
-      </div>
-      <div>
-        <label class="mb-1 block text-xs font-medium text-muted">Personal folder</label>
-        <div class="flex gap-2">
-          <input
-            type="text"
-            readonly
-            :value="personalFolder || 'Not configured'"
-            class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-2 text-sm hover:bg-raised"
-            @click="pickFolder('personal')"
-          >
-            <FolderOpen class="h-4 w-4" />
-            Browse
-          </button>
+      </section>
+
+      <section class="panel flex flex-col gap-5 p-6">
+        <h2 class="font-display text-[17px] font-semibold tracking-[-0.015em]">Schedule</h2>
+        <div>
+          <div class="field-label">Work days</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="(label, index) in DAY_LABELS"
+              :key="label"
+              type="button"
+              :aria-pressed="workDays[index]"
+              class="h-9 rounded-full px-3.5 text-[13px] font-medium transition-colors duration-150 kbd-focus"
+              :class="
+                workDays[index]
+                  ? 'bg-accent font-semibold text-accent-fg'
+                  : 'bg-raised text-muted ring-1 ring-line hover:text-text'
+              "
+              @click="workDays[index] = !workDays[index]"
+            >
+              {{ label }}
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
-
-    <section class="space-y-4 rounded-lg border border-border bg-surface p-4">
-      <h2 class="text-sm font-semibold">Schedule</h2>
-      <div>
-        <label class="mb-2 block text-xs font-medium text-muted">Work days</label>
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            v-for="(label, index) in DAY_LABELS"
-            :key="label"
-            type="button"
-            class="rounded-sm border px-2.5 py-1.5 text-xs font-medium transition-colors"
-            :class="
-              workDays[index]
-                ? 'border-accent bg-accent/15 text-accent'
-                : 'border-border text-muted hover:bg-raised'
-            "
-            @click="workDays[index] = !workDays[index]"
-          >
-            {{ label }}
-          </button>
+        <div>
+          <div class="field-label">Work hours</div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="w-[112px]">
+              <SelectField v-model="startModel" :options="hourOptions" aria-label="Work start hour" />
+            </div>
+            <span class="text-[13px] text-muted">to</span>
+            <div class="w-[112px]">
+              <SelectField v-model="endModel" :options="hourOptions" aria-label="Work end hour" />
+            </div>
+          </div>
+          <p class="mt-2 text-xs leading-relaxed text-muted">
+            If the end is earlier than the start, the window crosses midnight.
+          </p>
         </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <label class="text-xs font-medium text-muted">Work hours</label>
-        <select
-          v-model.number="startHour"
-          class="rounded-sm border border-border bg-bg px-2 py-1.5 text-sm"
-        >
-          <option v-for="hour in 24" :key="`s-${hour}`" :value="hour - 1">
-            {{ String(hour - 1).padStart(2, "0") }}:00
-          </option>
-        </select>
-        <span class="text-muted">to</span>
-        <select
-          v-model.number="endHour"
-          class="rounded-sm border border-border bg-bg px-2 py-1.5 text-sm"
-        >
-          <option v-for="hour in 24" :key="`e-${hour}`" :value="hour - 1">
-            {{ String(hour - 1).padStart(2, "0") }}:00
-          </option>
-        </select>
-        <span class="text-xs text-muted">If the end is earlier than the start, the window crosses midnight.</span>
-      </div>
-    </section>
+      </section>
 
-    <section class="space-y-2 rounded-lg border border-border bg-surface p-4">
-      <h2 class="text-sm font-semibold">Mode</h2>
-      <select
-        :value="forceMode ?? 'Automatic'"
-        class="w-full rounded-sm border border-border bg-bg px-3 py-2 text-sm"
-        @change="changeForceMode(($event.target as HTMLSelectElement).value)"
-      >
-        <option value="Automatic">Automatic (follow schedule)</option>
-        <option value="Work">Force Work</option>
-        <option value="Personal">Force Personal</option>
-      </select>
-      <p class="text-xs text-muted">The override applies immediately and is saved.</p>
-    </section>
+      <section class="panel flex flex-col gap-4 p-6">
+        <h2 class="font-display text-[17px] font-semibold tracking-[-0.015em]">Mode</h2>
+        <Segmented v-model="forceModel" :options="modeOptions" stretch aria-label="Profile mode" />
+        <p class="text-[13px] leading-relaxed text-muted">{{ modeHint }}</p>
+      </section>
 
-    <div class="flex items-center gap-3">
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-sm bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-        :disabled="saving"
-        @click="saveAll"
-      >
-        <Save class="h-4 w-4" />
-        Save
-      </button>
-      <span v-if="saved" class="text-sm font-medium text-success">Saved</span>
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <Button variant="primary" :disabled="saving" @click="saveAll">
+          <Save class="h-4 w-4" />
+          Save changes
+        </Button>
+        <span v-if="saved" class="text-[13px] font-medium text-success">Saved</span>
+        <span class="text-xs text-muted">Saves folders, work days and work hours.</span>
+      </div>
     </div>
   </div>
 </template>

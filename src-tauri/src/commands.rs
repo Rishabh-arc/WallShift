@@ -22,6 +22,7 @@ use crate::state::{lock, AppState};
 
 #[derive(Serialize, Clone)]
 pub struct CurrentInfo {
+    #[serde(with = "crate::ids::single")]
     pub image_id: u64,
     pub path: String,
     pub file_name: String,
@@ -75,6 +76,7 @@ fn default_limit() -> usize {
 
 #[derive(Serialize, Clone)]
 pub struct ImageItem {
+    #[serde(with = "crate::ids::single")]
     pub image_id: u64,
     pub file_name: String,
     pub folder: String,
@@ -438,9 +440,10 @@ pub fn get_folders(app: AppHandle) -> Vec<FolderSummary> {
 #[tauri::command(async)]
 pub fn set_image_excluded(
     app: AppHandle,
-    image_id: u64,
+    image_id: String,
     excluded: bool,
 ) -> Result<LibrarySummary, String> {
+    let image_id = crate::ids::parse(&image_id)?;
     let state = app.state::<AppState>();
     let settings = {
         let mut settings = lock(&state.settings);
@@ -528,9 +531,9 @@ fn library_image(app: &AppHandle, image_id: u64) -> Result<ImageEntry, String> {
 }
 
 #[tauri::command(async)]
-pub fn open_in_viewer(app: AppHandle, image_id: u64) -> Result<(), String> {
+pub fn open_in_viewer(app: AppHandle, image_id: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let image = library_image(&app, image_id)?;
+    let image = library_image(&app, crate::ids::parse(&image_id)?)?;
     if !Path::new(&image.path).exists() {
         return Err(format!("file is missing: {}", image.path));
     }
@@ -540,15 +543,15 @@ pub fn open_in_viewer(app: AppHandle, image_id: u64) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn reveal_in_explorer(app: AppHandle, image_id: u64) -> Result<(), String> {
-    let image = library_image(&app, image_id)?;
+pub fn reveal_in_explorer(app: AppHandle, image_id: String) -> Result<(), String> {
+    let image = library_image(&app, crate::ids::parse(&image_id)?)?;
     reveal_in_file_manager(Path::new(&image.path))
         .map_err(|e| format!("could not show {} in Explorer: {e}", image.path))
 }
 
 #[tauri::command(async)]
-pub fn copy_image_path(app: AppHandle, image_id: u64) -> Result<(), String> {
-    let image = library_image(&app, image_id)?;
+pub fn copy_image_path(app: AppHandle, image_id: String) -> Result<(), String> {
+    let image = library_image(&app, crate::ids::parse(&image_id)?)?;
     let mut clipboard =
         arboard::Clipboard::new().map_err(|e| format!("clipboard is not available: {e}"))?;
     clipboard

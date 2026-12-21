@@ -9,17 +9,21 @@ import {
   EyeOff,
   Eye,
   X,
+  Image as ImageIcon,
 } from "lucide-vue-next";
 import * as api from "../lib/api";
 import { useAppState } from "../lib/store";
-import { formatBytes, imageUrl } from "../lib/format";
+import { formatBytes, formatDateTime, imageUrl } from "../lib/format";
 import type { FolderSummary, ImageItem, ImageSort } from "../lib/types";
 import Thumb from "../components/Thumb.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import Button from "../components/ui/Button.vue";
+import Segmented from "../components/ui/Segmented.vue";
+import SelectField from "../components/ui/SelectField.vue";
 
 const PAGE_SIZE = 120;
 
-const { state, refreshStatus } = useAppState();
+const { state, refreshStatus, setView } = useAppState();
 
 const searchInput = ref("");
 const debouncedSearch = ref("");
@@ -37,6 +41,7 @@ const folders = ref<FolderSummary[]>([]);
 const selected = ref<ImageItem | null>(null);
 const folderRecursive = ref(true);
 const notice = ref("");
+const detailFailed = ref(false);
 let searchTimer: number | undefined;
 let noticeTimer: number | undefined;
 
@@ -57,14 +62,50 @@ const confirmState = ref<{
 
 const counts = computed(() => {
   const s = state.summary;
-  return `${s?.image_count ?? 0} wallpapers · ${s?.folder_count ?? 0} folders · ${s?.excluded_image_count ?? 0} excluded`;
+  const images = s?.image_count ?? 0;
+  const folderCount = s?.folder_count ?? 0;
+  const excluded = s?.excluded_image_count ?? 0;
+  return `${images} ${images === 1 ? "wallpaper" : "wallpapers"} in ${folderCount} ${
+    folderCount === 1 ? "folder" : "folders"
+  }, ${excluded} excluded`;
 });
+
+const sortModel = computed({
+  get: () => sort.value,
+  set: (value: string) => {
+    sort.value = value as ImageSort;
+  },
+});
+
+const sortOptions = [
+  { value: "Name", label: "Name" },
+  { value: "Recent", label: "Recently used" },
+];
+
+const folderOptions = computed(() => [
+  { value: "", label: "All folders" },
+  ...folders.value.map((f) => ({
+    value: f.folder,
+    label: `${f.folder} (${f.total_count})`,
+  })),
+]);
 
 const selectedFolderSummary = computed(() =>
   selected.value ? folders.value.find((f) => f.folder === selected.value?.folder) : undefined,
 );
 
 const selectedFolderExcluded = computed(() => selectedFolderSummary.value?.excluded ?? false);
+
+const filteredFolderExcluded = computed(
+  () => folders.value.find((f) => f.folder === folderFilter.value)?.excluded ?? false,
+);
+
+watch(
+  () => selected.value?.image_id,
+  () => {
+    detailFailed.value = false;
+  },
+);
 
 function flash(message: string) {
   notice.value = message;
@@ -111,6 +152,15 @@ async function loadPage(offset: number, append: boolean) {
 
 function reload() {
   return loadPage(0, false);
+}
+
+function resetFilters() {
+  searchInput.value = "";
+  debouncedSearch.value = "";
+  folderFilter.value = "";
+  recursive.value = false;
+  showExcluded.value = false;
+  sort.value = "Name";
 }
 
 async function refreshAfterChange() {
@@ -208,146 +258,169 @@ async function confirmAction() {
     error.value = e instanceof Error ? e.message : String(e);
   }
 }
-
-function folderDepthLabel(folder: FolderSummary): string {
-  return `${"\u00A0\u00A0".repeat(Math.max(0, folder.depth - 1))}${folder.folder.split("/").pop()}`;
-}
 </script>
 
 <template>
-  <div class="flex h-full min-w-0 fade-in">
+  <div class="flex h-full min-w-0">
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="border-b border-border bg-surface px-6 py-4">
+      <header class="px-7 pb-4 pt-6">
         <div class="flex items-center justify-between gap-3">
-          <div>
-            <h1 class="text-xl font-semibold tracking-tight">Collection</h1>
-            <p class="mt-0.5 text-xs text-muted">{{ counts }}</p>
+          <div class="min-w-0">
+            <h1 class="font-display text-[28px] font-semibold leading-tight tracking-[-0.025em]">
+              Collection
+            </h1>
+            <p class="mt-1 text-[13px] text-muted">{{ counts }}</p>
           </div>
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-sm border border-border px-3 py-1.5 text-sm font-medium hover:bg-raised"
-            @click="rescan"
-          >
-            <RefreshCw class="h-4 w-4" />
+          <Button variant="secondary" size="sm" @click="rescan">
+            <RefreshCw class="h-3.5 w-3.5" />
             Rescan
-          </button>
+          </Button>
         </div>
 
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <div class="relative min-w-[200px] flex-1">
-            <Search class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <div class="mt-5 flex flex-wrap items-center gap-2.5">
+          <div class="relative min-w-[200px] max-w-[340px] flex-1">
+            <Search
+              class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            />
             <input
               v-model="searchInput"
               type="text"
-              placeholder="Search file name or folder…"
-              class="w-full rounded-sm border border-border bg-bg py-1.5 pl-8 pr-3 text-sm outline-none placeholder:text-muted focus:border-accent"
+              placeholder="Search file name or folder"
+              class="h-10 w-full rounded-full bg-surface pl-10 pr-4 text-sm text-text ring-1 ring-line outline-none transition placeholder:text-muted/60 focus:ring-2 focus:ring-accent/70"
             />
           </div>
 
-          <select
-            v-model="folderFilter"
-            class="max-w-[220px] rounded-sm border border-border bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent"
-            aria-label="Folder filter"
-          >
-            <option value="">All folders</option>
-            <option
-              v-for="folder in folders"
-              :key="folder.folder"
-              :value="folder.folder"
-            >
-              {{ folderDepthLabel(folder) }} ({{ folder.total_count }})
-            </option>
-          </select>
+          <div class="w-[210px]">
+            <SelectField
+              v-model="folderFilter"
+              :options="folderOptions"
+              aria-label="Folder filter"
+            />
+          </div>
 
-          <label class="inline-flex items-center gap-1.5 text-xs text-muted">
-            <input v-model="recursive" type="checkbox" class="accent-accent" />
-            Include subfolders
+          <label
+            class="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] text-muted ring-1 ring-line transition-colors hover:text-text has-[:checked]:text-text"
+          >
+            <input v-model="recursive" type="checkbox" class="h-4 w-4 accent-accent" />
+            Subfolders
           </label>
 
-          <select
-            v-model="sort"
-            class="rounded-sm border border-border bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent"
-            aria-label="Sort"
-          >
-            <option value="Name">Name</option>
-            <option value="Recent">Recently used</option>
-          </select>
+          <Segmented v-model="sortModel" :options="sortOptions" aria-label="Sort wallpapers" />
 
-          <label class="inline-flex items-center gap-1.5 text-xs text-muted">
-            <input v-model="showExcluded" type="checkbox" class="accent-accent" />
-            Show excluded
+          <label
+            class="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] text-muted ring-1 ring-line transition-colors hover:text-text has-[:checked]:text-text"
+          >
+            <input v-model="showExcluded" type="checkbox" class="h-4 w-4 accent-accent" />
+            Only excluded
           </label>
         </div>
 
-        <div
-          v-if="folderFilter && folders.find((f) => f.folder === folderFilter)?.excluded"
-          class="mt-2 text-xs text-warning"
-        >
+        <p v-if="folderFilter && filteredFolderExcluded" class="mt-2.5 text-xs text-warning">
           This folder is excluded from rotation.
-        </div>
+        </p>
       </header>
 
-      <div v-if="error" class="mx-6 mt-4 rounded-sm border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-        {{ error }}
-      </div>
-      <div v-if="notice" class="mx-6 mt-4 rounded-sm border border-success/40 bg-success/10 px-3 py-2 text-sm text-success">
-        {{ notice }}
-      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-7 pb-7">
+        <div v-if="error" class="alert-danger mb-4">{{ error }}</div>
+        <div
+          v-if="notice"
+          class="mb-4 rounded-[12px] bg-success/10 px-4 py-2.5 text-[13px] font-medium text-success ring-1 ring-success/25"
+        >
+          {{ notice }}
+        </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div v-if="loading" class="py-16 text-center text-sm text-muted">Loading…</div>
+        <!-- Loading skeleton -->
+        <div
+          v-if="loading"
+          class="grid grid-cols-[repeat(auto-fill,minmax(185px,1fr))] gap-x-4 gap-y-5"
+        >
+          <div v-for="n in 10" :key="n">
+            <div class="aspect-[16/10] w-full rounded-[14px] skeleton" />
+            <div class="mt-2.5 h-3 w-2/3 rounded-full skeleton" />
+            <div class="mt-1.5 h-2.5 w-1/3 rounded-full skeleton" />
+          </div>
+        </div>
+
+        <!-- Empty -->
         <div
           v-else-if="items.length === 0"
-          class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-16 text-center text-sm text-muted"
+          class="flex flex-col items-center justify-center gap-3 rounded-xl px-8 py-20 text-center"
         >
-          <span>No wallpapers match these filters.</span>
+          <div
+            class="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface text-muted ring-1 ring-line"
+          >
+            <ImageIcon class="h-6 w-6" />
+          </div>
+          <p class="font-display text-[18px] font-semibold">
+            {{ state.summary?.image_count ? "Nothing matches these filters" : "Your collection is empty" }}
+          </p>
+          <p class="max-w-[360px] text-[13px] leading-relaxed text-muted">
+            {{
+              state.summary?.image_count
+                ? "Try a different search or folder, or clear the filters."
+                : "Choose a folder of wallpapers to fill the collection."
+            }}
+          </p>
+          <div class="mt-2">
+            <Button v-if="state.summary?.image_count" variant="secondary" @click="resetFilters">
+              Clear filters
+            </Button>
+            <Button v-else variant="primary" @click="setView('dashboard')">
+              Go to Dashboard
+            </Button>
+          </div>
         </div>
+
         <template v-else>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(185px,1fr))] gap-x-4 gap-y-5">
             <button
               v-for="item in items"
               :key="item.image_id"
               type="button"
-              class="group overflow-hidden rounded-sm border bg-surface p-2 text-left transition-colors"
-              :class="
-                selected?.image_id === item.image_id
-                  ? 'border-accent'
-                  : 'border-border hover:border-muted'
-              "
+              class="group block w-full rounded-[14px] text-left kbd-focus"
               @click="selected = item"
             >
-              <div class="relative">
-                <Thumb :image-id="item.image_id" :alt="item.file_name" />
+              <div
+                class="relative overflow-hidden rounded-[14px] ring-1 transition-[box-shadow] duration-150"
+                :class="
+                  selected?.image_id === item.image_id
+                    ? 'ring-2 ring-accent'
+                    : 'ring-line group-hover:ring-line-strong'
+                "
+              >
+                <Thumb
+                  :image-id="item.image_id"
+                  :alt="item.file_name"
+                  class="transition-transform duration-300 group-hover:scale-[1.035]"
+                />
                 <span
                   v-if="item.excluded"
-                  class="absolute left-1.5 top-1.5 rounded bg-bg/90 px-1.5 py-0.5 text-[10px] font-semibold text-warning"
+                  class="badge absolute left-2 top-2 z-10 bg-bg/85 text-accent backdrop-blur-sm"
                 >
                   Excluded
                 </span>
                 <span
                   v-if="item.missing"
-                  class="absolute right-1.5 top-1.5 rounded bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                  class="badge absolute right-2 top-2 z-10 bg-danger text-bg"
                 >
                   Missing
                 </span>
               </div>
-              <div class="mt-2 truncate text-xs font-medium" :title="item.file_name">
-                {{ item.file_name }}
-              </div>
-              <div class="truncate text-[11px] text-muted" :title="item.folder">
-                {{ item.folder || "Root" }}
+              <div class="mt-2 px-0.5">
+                <div class="truncate text-[13px] font-medium" :title="item.file_name">
+                  {{ item.file_name }}
+                </div>
+                <div class="truncate text-xs text-muted" :title="item.folder">
+                  {{ item.folder || "Root folder" }}
+                </div>
               </div>
             </button>
           </div>
-          <div v-if="items.length < total" class="mt-5 flex justify-center">
-            <button
-              type="button"
-              class="rounded-sm border border-border px-4 py-2 text-sm font-medium hover:bg-raised disabled:opacity-50"
-              :disabled="loadingMore"
-              @click="loadPage(items.length, true)"
-            >
+
+          <div v-if="items.length < total" class="mt-7 flex justify-center">
+            <Button variant="secondary" :disabled="loadingMore" @click="loadPage(items.length, true)">
               {{ loadingMore ? "Loading…" : `Load more (${items.length} of ${total})` }}
-            </button>
+            </Button>
           </div>
         </template>
       </div>
@@ -356,122 +429,136 @@ function folderDepthLabel(folder: FolderSummary): string {
     <!-- Detail panel -->
     <aside
       v-if="selected"
-      class="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface p-4"
+      class="flex w-[350px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-line bg-surface p-6 [&>*]:shrink-0"
     >
-      <div class="flex items-start justify-between gap-2">
-        <h2 class="min-w-0 break-words text-sm font-semibold" :title="selected.path">
+      <div class="flex items-start justify-between gap-3">
+        <h2
+          class="min-w-0 break-words font-display text-[20px] font-semibold leading-snug tracking-[-0.015em]"
+          :title="selected.path"
+        >
           {{ selected.file_name }}
         </h2>
-        <button
-          type="button"
-          class="rounded p-1 text-muted hover:bg-raised hover:text-text"
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          class="-mr-2 -mt-1 shrink-0"
           aria-label="Close details"
           @click="selected = null"
         >
           <X class="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
-      <div class="mt-3 overflow-hidden rounded-sm border border-border bg-raised">
+      <div
+        v-if="selected.excluded || selected.missing"
+        class="flex flex-wrap gap-1.5"
+      >
+        <span v-if="selected.excluded" class="badge bg-accent/15 text-accent">
+          Excluded from rotation
+        </span>
+        <span v-if="selected.missing" class="badge bg-danger/15 text-danger">File is missing</span>
+      </div>
+
+      <div class="overflow-hidden rounded-[14px] bg-raised ring-1 ring-line">
         <img
-          v-if="!selected.missing"
+          v-if="!selected.missing && !detailFailed"
           :src="imageUrl(selected.image_id)"
           :alt="selected.file_name"
           class="aspect-[4/3] w-full object-contain"
           draggable="false"
+          @error="detailFailed = true"
         />
-        <div v-else class="flex aspect-[4/3] items-center justify-center text-xs text-danger">
-          File is missing
+        <div
+          v-else
+          class="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 text-xs text-muted"
+        >
+          <ImageIcon class="h-5 w-5" />
+          {{ selected.missing ? "File is missing" : "Preview not available" }}
         </div>
       </div>
 
-      <dl class="mt-3 space-y-1.5 text-xs">
-        <div class="flex justify-between gap-3">
+      <dl class="divide-y divide-line/60 text-[13px]">
+        <div class="flex items-center justify-between gap-4 py-2.5">
           <dt class="text-muted">Dimensions</dt>
-          <dd class="tabular-nums">
+          <dd class="font-medium tabular-nums">
             {{ selected.width && selected.height ? `${selected.width} × ${selected.height}` : "Unknown" }}
           </dd>
         </div>
-        <div class="flex justify-between gap-3">
+        <div class="flex items-center justify-between gap-4 py-2.5">
           <dt class="text-muted">Size</dt>
-          <dd class="tabular-nums">{{ formatBytes(selected.size) }}</dd>
+          <dd class="font-medium tabular-nums">{{ formatBytes(selected.size) }}</dd>
         </div>
-        <div class="flex justify-between gap-3">
+        <div class="flex items-center justify-between gap-4 py-2.5">
           <dt class="text-muted">Format</dt>
-          <dd class="uppercase">{{ selected.format }}</dd>
+          <dd class="font-medium">{{ selected.format.toUpperCase() }}</dd>
         </div>
-        <div class="flex justify-between gap-3">
-          <dt class="text-muted">Folder</dt>
-          <dd class="min-w-0 break-all text-right">{{ selected.folder || "Root" }}</dd>
+        <div class="flex items-start justify-between gap-4 py-2.5">
+          <dt class="shrink-0 text-muted">Folder</dt>
+          <dd class="min-w-0 break-all text-right font-medium">{{ selected.folder || "Root folder" }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-4 py-2.5">
+          <dt class="text-muted">Last used</dt>
+          <dd class="text-right font-medium tabular-nums">
+            {{ selected.last_used_at ? formatDateTime(selected.last_used_at) : "Never" }}
+          </dd>
         </div>
       </dl>
 
-      <div class="mt-4 flex flex-col gap-2">
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-sm border border-border px-3 py-2 text-sm hover:bg-raised disabled:opacity-50"
+      <div class="flex flex-col gap-2">
+        <Button
+          variant="secondary"
+          class="w-full"
           :disabled="selected.missing"
           @click="run(() => api.openInViewer(selected!.image_id))"
         >
           <ExternalLink class="h-4 w-4" />
-          Open
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-sm border border-border px-3 py-2 text-sm hover:bg-raised disabled:opacity-50"
-          :disabled="selected.missing"
-          @click="run(() => api.revealInExplorer(selected!.image_id))"
-        >
-          <FolderSearch class="h-4 w-4" />
-          Show in folder
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-sm border border-border px-3 py-2 text-sm hover:bg-raised"
-          @click="run(() => api.copyImagePath(selected!.image_id), 'Path copied')"
-        >
-          <Copy class="h-4 w-4" />
-          Copy path
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-sm border px-3 py-2 text-sm hover:bg-raised"
-          :class="selected.excluded ? 'border-success/50 text-success' : 'border-border'"
+          Open image
+        </Button>
+        <div class="grid grid-cols-2 gap-2">
+          <Button
+            variant="secondary"
+            :disabled="selected.missing"
+            @click="run(() => api.revealInExplorer(selected!.image_id))"
+          >
+            <FolderSearch class="h-4 w-4" />
+            Show in folder
+          </Button>
+          <Button
+            variant="secondary"
+            @click="run(() => api.copyImagePath(selected!.image_id), 'Path copied')"
+          >
+            <Copy class="h-4 w-4" />
+            Copy path
+          </Button>
+        </div>
+        <Button
+          :variant="selected.excluded ? 'primary' : 'outline'"
+          class="w-full"
           @click="toggleImageExcluded"
         >
           <component :is="selected.excluded ? Eye : EyeOff" class="h-4 w-4" />
-          {{ selected.excluded ? "Include image" : "Exclude image" }}
-        </button>
+          {{ selected.excluded ? "Include in rotation" : "Exclude from rotation" }}
+        </Button>
       </div>
 
-      <div v-if="selected.folder" class="mt-5 border-t border-border pt-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-muted">
-          Folder actions
-        </div>
+      <div v-if="selected.folder" class="border-t border-line pt-5">
+        <div class="text-[13px] font-medium">Folder</div>
         <p class="mt-1 break-all text-xs text-muted">{{ selected.folder }}</p>
         <template v-if="selectedFolderExcluded">
-          <button
-            type="button"
-            class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-sm border border-success/50 px-3 py-2 text-sm text-success hover:bg-raised"
-            @click="includeFolder"
-          >
-            <Eye class="h-4 w-4" />
+          <Button variant="secondary" class="mt-3 w-full" @click="includeFolder">
+            <Eye class="h-4 w-4 text-success" />
             Include folder
-          </button>
+          </Button>
         </template>
         <template v-else>
-          <label class="mt-3 flex items-center gap-2 text-xs text-muted">
-            <input v-model="folderRecursive" type="checkbox" class="accent-accent" />
+          <label class="mt-3 flex items-center gap-2 text-[13px] text-muted">
+            <input v-model="folderRecursive" type="checkbox" class="h-4 w-4 accent-accent" />
             Include subfolders
           </label>
-          <button
-            type="button"
-            class="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-sm border border-danger/50 px-3 py-2 text-sm text-danger hover:bg-raised"
-            @click="excludeFolder"
-          >
+          <Button variant="danger" class="mt-3 w-full" @click="excludeFolder">
             <EyeOff class="h-4 w-4" />
             Exclude folder
-          </button>
+          </Button>
         </template>
       </div>
     </aside>

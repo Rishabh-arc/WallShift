@@ -84,7 +84,7 @@ pub struct AppSettings {
     pub work_end_hour: u8,
     #[serde(default)]
     pub force_mode: Option<Profile>,
-    #[serde(default)]
+    #[serde(default, with = "crate::ids::vec")]
     pub excluded_images: Vec<u64>,
     #[serde(default)]
     pub excluded_folders: Vec<FolderExclusion>,

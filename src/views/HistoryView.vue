@@ -8,17 +8,19 @@ import {
   Copy,
   RotateCcw,
   Trash2,
+  History as HistoryIcon,
 } from "lucide-vue-next";
 import * as api from "../lib/api";
 import { useAppState } from "../lib/store";
-import { formatDateTime } from "../lib/format";
+import { dayLabel, formatTime } from "../lib/format";
 import type { FolderStrategy, HistoryEntry } from "../lib/types";
 import Thumb from "../components/Thumb.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import Button from "../components/ui/Button.vue";
 
 const PAGE_SIZE = 50;
 
-const { refreshStatus, actions } = useAppState();
+const { refreshStatus, actions, setView } = useAppState();
 
 const entries = ref<HistoryEntry[]>([]);
 const loading = ref(false);
@@ -31,14 +33,32 @@ const confirmOpen = ref(false);
 
 const hasEntries = computed(() => entries.value.length > 0);
 
+interface HistoryGroup {
+  key: string;
+  label: string;
+  entries: HistoryEntry[];
+}
+
+const groups = computed<HistoryGroup[]>(() => {
+  const out: HistoryGroup[] = [];
+  for (const entry of entries.value) {
+    const date = new Date(entry.applied_at * 1000);
+    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.entries.push(entry);
+    else out.push({ key, label: dayLabel(entry.applied_at), entries: [entry] });
+  }
+  return out;
+});
+
 function strategyLabel(strategy: FolderStrategy | null): string {
   switch (strategy) {
     case "AnyFolder":
-      return "Any folder";
+      return "any folder";
     case "LeafOnly":
-      return "Leaf folders only";
+      return "leaf folders";
     case "TopLevelFirst":
-      return "Top-level category first";
+      return "top level first";
     default:
       return "";
   }
@@ -46,7 +66,7 @@ function strategyLabel(strategy: FolderStrategy | null): string {
 
 function modeLabel(entry: HistoryEntry): string {
   if (entry.mode === "Sequential") return "Sequential";
-  if (entry.strategy) return `Hierarchical random · ${strategyLabel(entry.strategy)}`;
+  if (entry.strategy) return `Hierarchical random, ${strategyLabel(entry.strategy)}`;
   return "Global random";
 }
 
@@ -109,147 +129,169 @@ async function clearAll() {
 </script>
 
 <template>
-  <div class="mx-auto flex h-full w-full max-w-5xl flex-col gap-4 overflow-hidden p-6 fade-in">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight">History</h1>
-        <p class="mt-0.5 text-sm text-muted">Every wallpaper WallShift has applied, newest first.</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-1.5 text-sm font-medium hover:bg-raised disabled:opacity-50"
-          :disabled="busy"
-          @click="run(() => actions.previous())"
-        >
-          <ChevronLeft class="h-4 w-4" />
-          Previous
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-1.5 text-sm font-medium hover:bg-raised disabled:opacity-50"
-          :disabled="busy"
-          @click="run(() => actions.next())"
-        >
-          Next
-          <ChevronRight class="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-sm border border-danger/50 px-3 py-1.5 text-sm font-medium text-danger hover:bg-raised disabled:opacity-40"
-          :disabled="!hasEntries || busy"
-          @click="confirmOpen = true"
-        >
-          <Trash2 class="h-4 w-4" />
-          Clear history
-        </button>
-      </div>
-    </header>
+  <div class="h-full overflow-y-auto">
+    <div class="mx-auto flex w-full max-w-[980px] flex-col px-7 pb-9 pt-6">
+      <header class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-[28px] font-semibold leading-tight tracking-[-0.025em]">
+            History
+          </h1>
+          <p class="mt-1 text-[13px] text-muted">
+            Every wallpaper WallShift has applied, newest first.
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <Button variant="ghost" size="sm" :disabled="busy" @click="run(() => actions.previous())">
+            <ChevronLeft class="h-3.5 w-3.5" />
+            Previous
+          </Button>
+          <Button variant="ghost" size="sm" :disabled="busy" @click="run(() => actions.next())">
+            Next
+            <ChevronRight class="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            :disabled="!hasEntries || busy"
+            @click="confirmOpen = true"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            Clear history
+          </Button>
+        </div>
+      </header>
 
-    <div v-if="error" class="rounded-sm border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-      {{ error }}
-    </div>
-    <div v-if="notice" class="rounded-sm border border-success/40 bg-success/10 px-3 py-2 text-sm text-success">
-      {{ notice }}
-    </div>
+      <div v-if="error" class="alert-danger mt-4">{{ error }}</div>
+      <div
+        v-if="notice"
+        class="mt-4 rounded-[12px] bg-success/10 px-4 py-2.5 text-[13px] font-medium text-success ring-1 ring-success/25"
+      >
+        {{ notice }}
+      </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto pr-1">
-      <div v-if="loading" class="py-16 text-center text-sm text-muted">Loading…</div>
+      <!-- Loading -->
+      <div v-if="loading" class="mt-7 space-y-2.5">
+        <div v-for="n in 4" :key="n" class="panel flex items-center gap-4 p-3">
+          <div class="h-[58px] w-[92px] shrink-0 rounded-[10px] skeleton" />
+          <div class="flex-1">
+            <div class="h-3 w-1/3 rounded-full skeleton" />
+            <div class="mt-2 h-2.5 w-1/4 rounded-full skeleton" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty -->
       <div
         v-else-if="!hasEntries"
-        class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border py-16 text-center text-sm text-muted"
+        class="panel mt-7 flex flex-col items-center gap-3 px-8 py-16 text-center"
       >
-        <span>No wallpapers in history yet.</span>
-        <span class="text-xs">Applied wallpapers will show up here.</span>
+        <div
+          class="flex h-14 w-14 items-center justify-center rounded-2xl bg-raised text-muted ring-1 ring-line"
+        >
+          <HistoryIcon class="h-6 w-6" />
+        </div>
+        <p class="font-display text-[18px] font-semibold">Nothing here yet</p>
+        <p class="max-w-[340px] text-[13px] leading-relaxed text-muted">
+          Wallpapers you apply will show up here, so you can apply them again later.
+        </p>
+        <div class="mt-2">
+          <Button variant="secondary" @click="setView('dashboard')">Go to Dashboard</Button>
+        </div>
       </div>
+
       <template v-else>
-        <ul class="flex flex-col gap-2">
-          <li
-            v-for="entry in entries"
-            :key="entry.id"
-            class="flex items-center gap-3 rounded-sm border border-border bg-surface p-2.5"
-          >
-            <div class="w-20 shrink-0">
-              <Thumb :image-id="entry.image_id" :alt="entry.file_name" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="truncate text-sm font-semibold" :title="entry.path">{{ entry.file_name }}</span>
-                <span
-                  v-if="entry.missing"
-                  class="shrink-0 rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-semibold text-danger"
+        <section v-for="group in groups" :key="group.key" class="mt-7 first-of-type:mt-6">
+          <h2 class="mb-2.5 px-1 font-display text-[15px] font-semibold tracking-[-0.01em]">
+            {{ group.label }}
+          </h2>
+          <ul class="panel divide-y divide-line/70 overflow-hidden">
+            <li
+              v-for="entry in group.entries"
+              :key="entry.id"
+              class="flex items-center gap-4 px-4 py-3"
+            >
+              <div class="w-[92px] shrink-0 overflow-hidden rounded-[10px] ring-1 ring-line">
+                <Thumb :image-id="entry.image_id" :alt="entry.file_name" />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-sm font-semibold" :title="entry.path">
+                    {{ entry.file_name }}
+                  </span>
+                  <span v-if="entry.missing" class="badge shrink-0 bg-danger/15 text-danger">
+                    File missing
+                  </span>
+                </div>
+                <div class="mt-0.5 truncate text-xs text-muted" :title="entry.folder">
+                  {{ entry.folder || "Root folder" }}
+                </div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                  <span class="tabular-nums">{{ formatTime(entry.applied_at) }}</span>
+                  <span>{{ modeLabel(entry) }}</span>
+                </div>
+              </div>
+
+              <div class="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  :disabled="entry.missing || busy"
+                  @click="reapply(entry)"
                 >
-                  File missing
-                </span>
+                  <RotateCcw class="h-3.5 w-3.5" />
+                  Reapply
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Open image"
+                  aria-label="Open image"
+                  :disabled="entry.missing"
+                  @click="run(() => api.openInViewer(entry.image_id))"
+                >
+                  <ExternalLink class="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Show in folder"
+                  aria-label="Show in folder"
+                  :disabled="entry.missing"
+                  @click="run(() => api.revealInExplorer(entry.image_id))"
+                >
+                  <FolderSearch class="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Copy path"
+                  aria-label="Copy path"
+                  @click="run(() => api.copyImagePath(entry.image_id), 'Path copied')"
+                >
+                  <Copy class="h-3.5 w-3.5" />
+                </Button>
               </div>
-              <div class="mt-0.5 truncate text-xs text-muted" :title="entry.folder">
-                {{ entry.folder || "Root folder" }}
-              </div>
-              <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
-                <span>{{ formatDateTime(entry.applied_at) }}</span>
-                <span>{{ modeLabel(entry) }}</span>
-              </div>
-            </div>
-            <div class="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 rounded-sm bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
-                :disabled="entry.missing || busy"
-                @click="reapply(entry)"
-              >
-                <RotateCcw class="h-3.5 w-3.5" />
-                Reapply
-              </button>
-              <button
-                type="button"
-                class="rounded-sm border border-border p-1.5 text-muted hover:bg-raised hover:text-text disabled:opacity-40"
-                title="Open"
-                :disabled="entry.missing"
-                @click="run(() => api.openInViewer(entry.image_id))"
-              >
-                <ExternalLink class="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                class="rounded-sm border border-border p-1.5 text-muted hover:bg-raised hover:text-text disabled:opacity-40"
-                title="Show in folder"
-                :disabled="entry.missing"
-                @click="run(() => api.revealInExplorer(entry.image_id))"
-              >
-                <FolderSearch class="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                class="rounded-sm border border-border p-1.5 text-muted hover:bg-raised hover:text-text"
-                title="Copy path"
-                @click="run(() => api.copyImagePath(entry.image_id), 'Path copied')"
-              >
-                <Copy class="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </li>
-        </ul>
-        <div class="mt-4 flex justify-center">
-          <button
-            type="button"
-            class="rounded-sm border border-border px-4 py-2 text-sm font-medium hover:bg-raised disabled:opacity-50"
-            :disabled="loadingMore"
-            @click="loadPage(entries.length, true)"
-          >
+            </li>
+          </ul>
+        </section>
+
+        <div class="mt-7 flex justify-center">
+          <Button variant="secondary" :disabled="loadingMore" @click="loadPage(entries.length, true)">
             {{ loadingMore ? "Loading…" : "Load more" }}
-          </button>
+          </Button>
         </div>
       </template>
-    </div>
 
-    <ConfirmDialog
-      :open="confirmOpen"
-      title="Clear history?"
-      message="This removes every entry from the history list. Your wallpaper files and shuffle bags are not changed."
-      confirm-label="Clear history"
-      danger
-      @confirm="clearAll"
-      @cancel="confirmOpen = false"
-    />
+      <ConfirmDialog
+        :open="confirmOpen"
+        title="Clear history?"
+        message="This removes every entry from the history list. Your wallpaper files and shuffle bags are not changed."
+        confirm-label="Clear history"
+        danger
+        @confirm="clearAll"
+        @cancel="confirmOpen = false"
+      />
+    </div>
   </div>
 </template>

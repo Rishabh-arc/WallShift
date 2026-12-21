@@ -36,12 +36,14 @@ export interface AppSettings {
   work_start_hour: number;
   work_end_hour: number;
   force_mode: Profile | null;
-  excluded_images: number[];
+  /** Image IDs are 64-bit values sent as decimal strings. */
+  excluded_images: string[];
   excluded_folders: FolderExclusion[];
 }
 
 export interface CurrentInfo {
-  image_id: number;
+  /** 64-bit image ID; kept as a string so JavaScript never rounds it. */
+  image_id: string;
   path: string;
   file_name: string;
   folder: string;
@@ -83,7 +85,7 @@ export interface ImageQuery {
 }
 
 export interface ImageItem {
-  image_id: number;
+  image_id: string;
   file_name: string;
   folder: string;
   path: string;
@@ -111,7 +113,7 @@ export interface FolderSummary {
 
 export interface HistoryEntry {
   id: number;
-  image_id: number;
+  image_id: string;
   path: string;
   file_name: string;
   folder: string;

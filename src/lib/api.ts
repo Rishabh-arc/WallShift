@@ -68,7 +68,7 @@ export function getFolders(): Promise<FolderSummary[]> {
   return call("get_folders");
 }
 
-export function setImageExcluded(imageId: number, excluded: boolean): Promise<LibrarySummary> {
+export function setImageExcluded(imageId: string, excluded: boolean): Promise<LibrarySummary> {
   return call("set_image_excluded", { imageId, excluded });
 }
 
@@ -92,15 +92,15 @@ export function applyHistory(id: number): Promise<boolean> {
   return call("apply_history", { id });
 }
 
-export function openInViewer(imageId: number): Promise<void> {
+export function openInViewer(imageId: string): Promise<void> {
   return call("open_in_viewer", { imageId });
 }
 
-export function revealInExplorer(imageId: number): Promise<void> {
+export function revealInExplorer(imageId: string): Promise<void> {
   return call("reveal_in_explorer", { imageId });
 }
 
-export function copyImagePath(imageId: number): Promise<void> {
+export function copyImagePath(imageId: string): Promise<void> {
   return call("copy_image_path", { imageId });
 }
 

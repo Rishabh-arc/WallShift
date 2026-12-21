@@ -1,5 +1,8 @@
 <script setup lang="ts">
-withDefaults(
+import { nextTick, onUnmounted, ref, watch } from "vue";
+import Button from "./ui/Button.vue";
+
+const props = withDefaults(
   defineProps<{
     open: boolean;
     title: string;
@@ -10,42 +13,60 @@ withDefaults(
   { confirmLabel: "Confirm", danger: false },
 );
 
-defineEmits<{
+const emit = defineEmits<{
   (e: "confirm"): void;
   (e: "cancel"): void;
 }>();
+
+const confirmButton = ref<InstanceType<typeof Button> | null>(null);
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") emit("cancel");
+}
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (open) {
+      window.addEventListener("keydown", onKeydown);
+      await nextTick();
+      (confirmButton.value?.$el as HTMLElement | undefined)?.focus();
+    } else {
+      window.removeEventListener("keydown", onKeydown);
+    }
+  },
+);
+
+onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 </script>
 
 <template>
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6 fade-in"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-[3px]"
       @click.self="$emit('cancel')"
     >
       <div
-        class="w-full max-w-sm rounded-lg border border-border bg-surface p-5 shadow-2xl"
+        class="w-full max-w-[400px] rounded-xl bg-surface p-6 shadow-dialog ring-1 ring-line"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="confirm-title"
       >
-        <h2 class="text-base font-semibold">{{ title }}</h2>
+        <h2 id="confirm-title" class="font-display text-[19px] font-semibold tracking-[-0.01em]">
+          {{ title }}
+        </h2>
         <p class="mt-2 text-sm leading-relaxed text-muted">{{ message }}</p>
-        <div class="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-sm border border-border px-3 py-1.5 text-sm font-medium text-muted hover:bg-raised hover:text-text"
-            @click="$emit('cancel')"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="rounded-sm px-3 py-1.5 text-sm font-semibold text-white"
-            :class="danger ? 'bg-danger hover:opacity-90' : 'bg-accent hover:opacity-90'"
+        <div class="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" size="md" @click="$emit('cancel')">Cancel</Button>
+          <Button
+            ref="confirmButton"
+            :variant="danger ? 'destructive' : 'primary'"
+            size="md"
             @click="$emit('confirm')"
           >
             {{ confirmLabel }}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

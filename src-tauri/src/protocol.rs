@@ -60,6 +60,22 @@ pub fn handle(app: &AppHandle, path: &str) -> (u16, String, Vec<u8>) {
     };
 
     match route {
+        // The `image` crate cannot decode SVG, so SVG thumbnails are rendered
+        // with resvg at the same 16:10 tile size as the other thumbnails.
+        Route::Thumb(_) if image.format.eq_ignore_ascii_case("svg") => {
+            match crate::svg::render_to_cached_png(
+                &image.path,
+                crate::thumbs::THUMB_MAX_EDGE,
+                crate::thumbs::THUMB_MAX_EDGE * 10 / 16,
+                crate::svg::FitMode::Cover,
+            ) {
+                Ok(png_path) => match std::fs::read(&png_path) {
+                    Ok(bytes) => (200, "image/png".to_string(), bytes),
+                    Err(_) => not_found(),
+                },
+                Err(_) => not_found(),
+            }
+        }
         Route::Thumb(_) => match crate::thumbs::ensure_thumb(&image) {
             Ok(thumb_path) => match std::fs::read(&thumb_path) {
                 Ok(bytes) => (200, "image/jpeg".to_string(), bytes),

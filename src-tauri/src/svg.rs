@@ -49,9 +49,8 @@ pub fn render_to_cached_png(
 pub enum FitMode {
     /// Scale to fill the screen, cropping overflow (like CSS `cover`).
     Cover,
-    /// Scale to fit inside the screen, leaving letterbox/pillarbox transparent
-    /// (like CSS `contain`). Not used in production yet (Cover is the
-    /// default); exercised by tests.
+    /// Scale to fit inside the frame, leaving letterbox/pillarbox transparent
+    /// (like CSS `contain`). Exercised by tests.
     #[allow(dead_code)]
     Contain,
 }
