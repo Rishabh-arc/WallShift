@@ -132,11 +132,7 @@ fn cache_file_path(svg_path: &str, width: u32, height: u32, mode: FitMode) -> Op
 }
 
 fn cache_dir() -> PathBuf {
-    // LOCALAPPDATA is always present on Windows; fall back to TEMP for tests.
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::temp_dir()));
-    base.join("WallShift").join("svg-cache")
+    crate::paths::svg_cache_dir()
 }
 
 #[cfg(test)]

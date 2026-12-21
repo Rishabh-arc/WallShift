@@ -2,6 +2,7 @@ mod commands;
 mod context;
 mod fullscreen;
 mod logging;
+mod paths;
 mod scanner;
 mod scheduler;
 mod settings;
@@ -44,7 +45,7 @@ pub fn run() {
         .setup(|app| {
             let settings = settings::load_settings(app.handle());
             logging::info(format!(
-                "WallShift {} starting — mode={}, interval={} min, folder={}, context_rules={}, pause_on_fullscreen={}",
+                "WallShift {} starting — mode={:?}, interval={} min, folder={}, context_rules={}, pause_on_fullscreen={}",
                 env!("CARGO_PKG_VERSION"),
                 settings.mode,
                 settings.interval_minutes,

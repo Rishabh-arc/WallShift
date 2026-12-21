@@ -5,7 +5,7 @@
 //! "leaves no log at all" is impossible to diagnose after the fact, so every
 //! interesting event is also appended to a rotating file:
 //!
-//!   %LOCALAPPDATA%WallShiftogswallshift.log
+//!   %LOCALAPPDATA%\WallShift\logs\wallshift.log
 //!
 //! Failures are also mirrored into `AppState::last_error` so they show up in
 //! the UI instead of only on disk.
@@ -24,10 +24,7 @@ static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
 /// Location of the log file, created on first use.
 pub fn log_path() -> &'static Path {
     LOG_PATH.get_or_init(|| {
-        let base = std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let dir = base.join("WallShift").join("logs");
+        let dir = crate::paths::logs_dir();
         let _ = fs::create_dir_all(&dir);
         dir.join("wallshift.log")
     })

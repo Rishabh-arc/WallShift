@@ -17,6 +17,14 @@ interface AppSettings {
   work_start_hour: number;
   work_end_hour: number;
   force_mode: "Work" | "Personal" | null;
+  auto_rotate: boolean;
+  random_mode: "Global" | "Hierarchical";
+  folder_strategy: "AnyFolder" | "LeafOnly" | "TopLevelFirst";
+  max_folder_depth: number | null;
+  wallpaper_style: "Fill" | "Fit" | "Stretch" | "Center" | "Tile" | "Span";
+  pause_on_battery: boolean;
+  excluded_images: number[];
+  excluded_folders: { folder: string; recursive: boolean }[];
 }
 
 interface AppStatus {
@@ -35,7 +43,15 @@ const defaults: AppSettings = {
   interval_minutes: 15,
   mode: "Random",
   autostart: false,
-  theme: "system",
+  theme: "dark",
+  auto_rotate: true,
+  random_mode: "Global",
+  folder_strategy: "AnyFolder",
+  max_folder_depth: null,
+  wallpaper_style: "Fill",
+  pause_on_battery: false,
+  excluded_images: [],
+  excluded_folders: [],
   pause_on_fullscreen: true,
   context_rules_enabled: false,
   work_folder: null,

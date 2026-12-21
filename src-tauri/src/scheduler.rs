@@ -9,7 +9,7 @@ use crate::context::active_pool;
 use crate::fullscreen::is_fullscreen_active;
 use crate::logging;
 use crate::scanner::scan_directories;
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, RotationMode};
 use crate::state::{lock, AppState};
 use crate::wallpaper::set_wallpaper;
 
@@ -85,7 +85,7 @@ pub fn advance_wallpaper(app: &AppHandle, from_manual: bool) -> bool {
 
     let mut tried: Vec<String> = Vec::new();
     for _ in 0..MAX_ATTEMPTS {
-        let candidate = if settings.mode == "Random" {
+        let candidate = if settings.mode == RotationMode::Random {
             pick_from_shuffle_bag(&state, &candidates, &tried)
         } else {
             select_sequential(&state, &candidates, &tried)

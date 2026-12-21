@@ -32,6 +32,7 @@ pub fn save_settings(
     app: AppHandle,
     new_settings: AppSettings,
 ) -> Result<(), String> {
+    new_settings.validate()?;
     let state = app.state::<AppState>();
     {
         let mut settings = lock(&state.settings);
