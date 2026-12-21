@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::Mutex;
@@ -20,37 +21,126 @@ use crate::wallpaper::set_wallpaper;
 /// tick into a silent no-op.
 const MAX_ATTEMPTS: usize = 3;
 
+/// Why rotation is or is not running right now.
+#[derive(Clone, Copy, Serialize, PartialEq, Eq, Debug)]
+pub enum RotationState {
+    Active,
+    Paused,
+    PausedFullscreen,
+    PausedBattery,
+    Disabled,
+    NoImages,
+}
+
+impl RotationState {
+    pub fn label(self) -> &'static str {
+        match self {
+            RotationState::Active => "Active",
+            RotationState::Paused => "Paused",
+            RotationState::PausedFullscreen => "Paused (fullscreen)",
+            RotationState::PausedBattery => "Paused (battery)",
+            RotationState::Disabled => "Rotation off",
+            RotationState::NoImages => "No wallpapers",
+        }
+    }
+}
+
+/// Decide the rotation state. Manual pause wins over everything, then the
+/// automatic-rotation switch, then fullscreen and battery pauses.
+pub fn rotation_state(
+    settings: &AppSettings,
+    manually_paused: bool,
+    fullscreen: bool,
+    on_battery: bool,
+    has_images: bool,
+) -> RotationState {
+    if manually_paused {
+        return RotationState::Paused;
+    }
+    if !settings.auto_rotate {
+        return RotationState::Disabled;
+    }
+    if fullscreen {
+        return RotationState::PausedFullscreen;
+    }
+    if on_battery {
+        return RotationState::PausedBattery;
+    }
+    if !has_images {
+        return RotationState::NoImages;
+    }
+    RotationState::Active
+}
+
+/// Unix time of the next planned change.
+pub fn next_change_at(last_change_unix: i64, interval_minutes: u32) -> i64 {
+    last_change_unix + interval_minutes as i64 * 60
+}
+
+/// Seconds left until the next change, measured from the last success.
+/// A clock that moved backwards starts a fresh interval instead of firing a
+/// burst of changes.
+pub fn remaining_secs(last_success_unix: i64, interval_minutes: u32, now_unix: i64) -> u64 {
+    let interval = interval_minutes as i64 * 60;
+    if now_unix < last_success_unix {
+        return interval.max(0) as u64;
+    }
+    (interval - (now_unix - last_success_unix)).max(0) as u64
+}
+
 /// Last state reported to the tray, so a change is logged only once instead of
 /// every second.
 static LAST_STATE_LABEL: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn start_scheduler(app: AppHandle) {
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_secs(1));
-        // A panic must never end this thread: previously a single unhandled
-        // panic silently stopped all wallpaper changes until the app was
-        // restarted, with nothing written anywhere.
-        if catch_unwind(AssertUnwindSafe(|| tick(&app))).is_err() {
-            logging::error("scheduler tick panicked (see the PANIC entry above)");
+    thread::spawn(move || {
+        let mut last_tick = Instant::now();
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            let gap = last_tick.elapsed();
+            last_tick = Instant::now();
+            let tick_app = app.clone();
+            // A panic must never end this thread: previously a single
+            // unhandled panic silently stopped all wallpaper changes until the
+            // app was restarted, with nothing written anywhere.
+            if catch_unwind(AssertUnwindSafe(|| {
+                if crate::power::is_wake_gap(gap) {
+                    handle_wake(&tick_app);
+                } else {
+                    tick(&tick_app);
+                }
+            }))
+            .is_err()
+            {
+                logging::error("scheduler tick panicked (see the PANIC entry above)");
+            }
         }
     });
 }
 
+/// After sleep or hibernation: restart the timer from now and do at most the
+/// one change the next normal tick decides. Never replay missed intervals.
+fn handle_wake(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    *lock(&state.last_change) = Instant::now();
+    let now = chrono::Utc::now().timestamp();
+    let _ = state.db.set_meta("last_applied_at", &now.to_string());
+    logging::info("wake detected; timer restarted");
+    crate::commands::emit_state(app);
+}
+
 fn tick(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let manually_paused = *lock(&state.is_paused);
-    if manually_paused {
-        return;
-    }
-
     let settings = lock(&state.settings).clone();
+    let manually_paused = *lock(&state.is_paused);
     let fullscreen = settings.pause_on_fullscreen && is_fullscreen_active();
+    let on_battery = settings.pause_on_battery && crate::power::is_on_battery();
     *lock(&state.is_fullscreen_paused) = fullscreen;
-    update_tray_tooltip(app, fullscreen, manually_paused, &settings);
-    if fullscreen {
-        return;
-    }
-    if active_pool(&settings, chrono::Local::now()).is_empty() {
+    *lock(&state.is_battery_paused) = on_battery;
+    let has_images = !lock(&state.library).included_ids(&settings).is_empty();
+    let rotation = rotation_state(&settings, manually_paused, fullscreen, on_battery, has_images);
+    update_tray_tooltip(app, rotation, &settings);
+    if rotation != RotationState::Active {
         return;
     }
 
@@ -90,19 +180,19 @@ fn ensure_library(state: &AppState, pool: &str) -> bool {
 pub fn advance_wallpaper(app: &AppHandle, from_manual: bool) -> bool {
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
-    let now = chrono::Local::now();
-    let pool = active_pool(&settings, now);
+    let pool = active_pool(&settings, chrono::Local::now());
     if pool.is_empty() {
         return false;
     }
     if !ensure_library(&state, &pool) {
+        crate::commands::emit_state(app);
         return false;
     }
 
     if from_manual {
         // Manual Next replays images skipped with Previous first.
         if let Some(selection) = selector::take_redo(&state, &settings) {
-            if apply_selection(&state, &selection, false, false) {
+            if apply_selection(app, &state, &selection, false, false) {
                 return true;
             }
         }
@@ -114,7 +204,7 @@ pub fn advance_wallpaper(app: &AppHandle, from_manual: bool) -> bool {
             break;
         };
         tried.push(selection.image_id);
-        if apply_selection(&state, &selection, true, false) {
+        if apply_selection(app, &state, &selection, true, false) {
             return true;
         }
     }
@@ -128,12 +218,15 @@ pub fn advance_wallpaper(app: &AppHandle, from_manual: bool) -> bool {
         *lock(&state.last_error) = Some(message);
     }
     // Wait a whole interval before trying again so a bad folder does not become
-    // a once-per-second retry loop.
-    *lock(&state.last_change) = Instant::now();
+    // a once-per-second retry loop. Manual actions work in every state.
+    if !from_manual {
+        *lock(&state.last_change) = Instant::now();
+    }
+    crate::commands::emit_state(app);
     false
 }
 
-/// Apply the previous wallpaper (redo stack first, history fallback later).
+/// Apply the previous wallpaper (redo stack first, then history).
 pub fn restore_previous_wallpaper(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
@@ -145,7 +238,7 @@ pub fn restore_previous_wallpaper(app: &AppHandle) -> bool {
         return false;
     }
     match selector::select_previous(&state, &settings) {
-        Some(selection) => apply_selection(&state, &selection, false, true),
+        Some(selection) => apply_selection(app, &state, &selection, false, true),
         None => false,
     }
 }
@@ -170,7 +263,7 @@ pub fn apply_explicit(app: &AppHandle, image_id: u64) -> bool {
         },
         from_redo: false,
     };
-    apply_selection(&state, &selection, false, false)
+    apply_selection(app, &state, &selection, false, false)
 }
 
 /// Pause or resume automatic rotation. Manual actions still work.
@@ -182,6 +275,7 @@ pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
     } else {
         "rotation resumed by user"
     });
+    crate::commands::emit_state(app);
     true
 }
 
@@ -189,6 +283,7 @@ pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
 /// the timer when the image could not be applied, so the caller can try
 /// another candidate.
 fn apply_selection(
+    app: &AppHandle,
     state: &AppState,
     selection: &Selection,
     fresh_selection: bool,
@@ -228,9 +323,13 @@ fn apply_selection(
     let previous = lock(&state.current).replace(current.clone());
 
     // Persist what is on the desktop so a restart restores the same state.
-    let _ = state.db.set_meta("current_image_id", &current.image_id.to_string());
+    let _ = state
+        .db
+        .set_meta("current_image_id", &current.image_id.to_string());
     let _ = state.db.set_meta("current_path", &current.path);
-    let _ = state.db.set_meta("current_applied_at", &current.applied_at.to_string());
+    let _ = state
+        .db
+        .set_meta("current_applied_at", &current.applied_at.to_string());
     let _ = state
         .db
         .set_meta("current_mode", crate::history::mode_text(current.mode));
@@ -238,6 +337,9 @@ fn apply_selection(
         "current_strategy",
         &crate::history::strategy_text(current.strategy),
     );
+    let _ = state
+        .db
+        .set_meta("last_applied_at", &current.applied_at.to_string());
     if let Err(err) = crate::history::record(&state.db, &current) {
         logging::warn(format!("could not record history: {err}"));
     }
@@ -253,22 +355,12 @@ fn apply_selection(
     lock(&state.failed_images).retain(|id| *id != image.id);
     *lock(&state.last_error) = None;
     *lock(&state.last_change) = Instant::now();
+    crate::commands::emit_state(app);
     true
 }
 
-fn update_tray_tooltip(
-    app: &AppHandle,
-    fullscreen: bool,
-    manually_paused: bool,
-    settings: &AppSettings,
-) {
-    let label = if fullscreen {
-        "Paused (fullscreen)"
-    } else if manually_paused {
-        "Paused"
-    } else {
-        "Active"
-    };
+fn update_tray_tooltip(app: &AppHandle, rotation: RotationState, settings: &AppSettings) {
+    let label = rotation.label();
     let profile = if settings.context_rules_enabled {
         crate::context::profile_label(Some(crate::context::active_profile(
             settings,
@@ -294,5 +386,66 @@ fn update_tray_tooltip(
 
     if let Some(tray) = app.tray_by_id("main-tray") {
         let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::AppSettings;
+
+    #[test]
+    fn rotation_state_prioritises_manual_pause() {
+        let settings = AppSettings::default();
+        assert_eq!(
+            rotation_state(&settings, true, true, true, false),
+            RotationState::Paused
+        );
+    }
+
+    #[test]
+    fn rotation_state_reports_fullscreen_battery_and_disabled() {
+        let mut settings = AppSettings::default();
+        assert_eq!(
+            rotation_state(&settings, false, true, false, true),
+            RotationState::PausedFullscreen
+        );
+        assert_eq!(
+            rotation_state(&settings, false, false, true, true),
+            RotationState::PausedBattery
+        );
+        assert_eq!(
+            rotation_state(&settings, false, false, false, false),
+            RotationState::NoImages
+        );
+        assert_eq!(
+            rotation_state(&settings, false, false, false, true),
+            RotationState::Active
+        );
+        settings.auto_rotate = false;
+        assert_eq!(
+            rotation_state(&settings, false, false, false, true),
+            RotationState::Disabled
+        );
+    }
+
+    #[test]
+    fn remaining_secs_resets_on_clock_backwards() {
+        assert_eq!(remaining_secs(1000, 15, 900), 900);
+        assert_eq!(remaining_secs(1000, 15, 1000), 900);
+        assert_eq!(remaining_secs(1000, 15, 1899), 1);
+        assert_eq!(remaining_secs(1000, 15, 5000), 0);
+    }
+
+    #[test]
+    fn next_change_at_adds_interval_minutes() {
+        assert_eq!(next_change_at(1000, 15), 1900);
+        assert_eq!(next_change_at(1000, 1), 1060);
+    }
+
+    #[test]
+    fn interval_is_measured_from_last_success() {
+        // Last success at 1000; a failed attempt at 1500 changes nothing.
+        assert_eq!(remaining_secs(1000, 15, 1600), 300);
     }
 }

@@ -6,6 +6,7 @@ mod fullscreen;
 mod history;
 mod logging;
 mod paths;
+mod power;
 mod random;
 mod selector;
 mod scanner;
