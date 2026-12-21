@@ -4,6 +4,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import Sidebar from "./components/Sidebar.vue";
 import DashboardView from "./views/DashboardView.vue";
 import CollectionView from "./views/CollectionView.vue";
+import HistoryView from "./views/HistoryView.vue";
+import ProfilesView from "./views/ProfilesView.vue";
+import SettingsView from "./views/SettingsView.vue";
 import { useAppState } from "./lib/store";
 import { logError } from "./lib/api";
 import type { StatusSnapshot } from "./lib/types";
@@ -80,12 +83,9 @@ onUnmounted(() => {
       </div>
       <DashboardView v-if="state.activeView === 'dashboard'" />
       <CollectionView v-else-if="state.activeView === 'collection'" />
-      <div
-        v-else
-        class="flex h-full items-center justify-center text-sm text-muted"
-      >
-        This view is not built yet.
-      </div>
+      <HistoryView v-else-if="state.activeView === 'history'" />
+      <ProfilesView v-else-if="state.activeView === 'profiles'" />
+      <SettingsView v-else-if="state.activeView === 'settings'" />
     </main>
   </div>
 </template>
