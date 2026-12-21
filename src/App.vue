@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, onErrorCaptured, watchEffect } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import Sidebar from "./components/Sidebar.vue";
 import DashboardView from "./views/DashboardView.vue";
+import CollectionView from "./views/CollectionView.vue";
 import { useAppState } from "./lib/store";
 import { logError } from "./lib/api";
 import type { StatusSnapshot } from "./lib/types";
@@ -78,6 +79,7 @@ onUnmounted(() => {
         {{ state.status.last_error }}
       </div>
       <DashboardView v-if="state.activeView === 'dashboard'" />
+      <CollectionView v-else-if="state.activeView === 'collection'" />
       <div
         v-else
         class="flex h-full items-center justify-center text-sm text-muted"
