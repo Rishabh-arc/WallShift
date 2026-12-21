@@ -1,5 +1,19 @@
 # Testing
 
+## Release verification results (0.1.0, 2026-12-21)
+
+| Check | Result |
+|---|---|
+| `cargo test` (src-tauri) | Pass — 70 passed, 0 failed |
+| `cargo clippy --all-targets -- -D warnings` | Pass — exit 0 |
+| `npm run build` (`vue-tsc --noEmit && vite build`) | Pass — exit 0 |
+| `npm run tauri build -- --bundles nsis` | Pass — installer built |
+| `src-tauri/target/release/WallShift.exe` | Built, 15,878,144 bytes; version info ProductName WallShift, FileVersion 0.1.0 |
+| `src-tauri/target/release/bundle/nsis/WallShift_0.1.0_x64-setup.exe` | Built, 4,249,280 bytes (~4.05 MiB) |
+| Startup smoke test (release exe started, 7 s, then stopped) | Pass — process ran, log showed startup, restored state (0 images, no folder), tray state "No wallpapers — profile Automatic"; no errors in log |
+
+Not verified automatically: the manual GUI checklist below, the 10-minute hidden resource measurement, the installer install/uninstall test, and the autostart registry check. These need a person at the desktop. The MSI (WiX) bundle target was not built; the NSIS installer is the release installer.
+
 ## Automated tests
 
 Run:
@@ -94,9 +108,9 @@ Procedure:
 
 | Measurement | Result |
 |---|---|
-| Idle working set (window hidden, 10 min) | Measured in Task 14 |
-| Idle private memory (window hidden, 10 min) | Measured in Task 14 |
-| Idle CPU over 60 s (window hidden) | Measured in Task 14 |
-| Active wallpaper change time | Measured in Task 14 |
-| Installer size | Measured in Task 14 |
-| Clean install / uninstall check | Measured in Task 14 |
+| Idle working set (window hidden, 10 min) | Not measured — run the procedure above |
+| Idle private memory (window hidden, 10 min) | Not measured — run the procedure above |
+| Idle CPU over 60 s (window hidden) | Not measured — run the procedure above |
+| Active wallpaper change time | Not measured — run the procedure above |
+| Installer size | 4,249,280 bytes (~4.05 MiB), NSIS `WallShift_0.1.0_x64-setup.exe` |
+| Clean install / uninstall check | Not run — needs a person at the desktop |
