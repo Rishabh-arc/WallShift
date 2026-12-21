@@ -201,6 +201,8 @@ impl Library {
         let mut all_folders: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for folder in direct.keys() {
             if folder.is_empty() {
+                // Images placed directly in the root folder need a node too.
+                all_folders.insert(String::new());
                 continue;
             }
             let mut prefix = String::new();
@@ -391,5 +393,12 @@ mod tests {
         assert!(anime.has_image_descendant);
         assert!(!anime.is_leaf);
         assert!(anime.direct_images.is_empty());
+
+        let root = nodes
+            .iter()
+            .find(|n| n.rel_path.is_empty())
+            .expect("root node must exist so root images stay selectable");
+        assert_eq!(root.depth, 0);
+        assert_eq!(root.direct_images, vec![id_of(&lib, "root.jpg")]);
     }
 }

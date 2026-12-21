@@ -39,7 +39,14 @@ pub fn resolve_display_path(path: &str) -> Result<PathBuf, String> {
             crate::svg::render_to_cached_png(path, width, height, crate::svg::FitMode::Cover)
         }
         "webp" => convert_webp(source),
-        _ => Ok(source.to_path_buf()),
+        _ => {
+            // Windows accepts a corrupt image path without an error and just
+            // keeps the old wallpaper, so check the header before applying.
+            if let Err(err) = image::image_dimensions(source) {
+                return Err(format!("not a readable image {path}: {err}"));
+            }
+            Ok(source.to_path_buf())
+        }
     }
 }
 
@@ -223,9 +230,19 @@ mod tests {
     fn resolve_display_path_returns_existing_jpg() {
         let dir = temp_dir("jpg");
         let file = dir.join("photo.jpg");
-        fs::write(&file, b"jpgbytes").unwrap();
+        let img = image::RgbImage::from_pixel(4, 4, image::Rgb([10, 20, 30]));
+        img.save(&file).unwrap();
         let resolved = resolve_display_path(file.to_str().unwrap()).unwrap();
         assert_eq!(resolved, file);
+    }
+
+    #[test]
+    fn resolve_display_path_rejects_corrupt_jpg() {
+        let dir = temp_dir("corruptjpg");
+        let file = dir.join("bad.jpg");
+        fs::write(&file, b"this is not an image").unwrap();
+        let err = resolve_display_path(file.to_str().unwrap()).unwrap_err();
+        assert!(err.contains("not a readable image"), "unexpected error: {err}");
     }
 
     #[test]

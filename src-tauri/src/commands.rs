@@ -16,7 +16,7 @@ use crate::scheduler::{
 use crate::selector;
 use crate::settings::{
     save_settings as save_settings_to_disk, AppSettings, FolderExclusion, FolderStrategy,
-    RotationMode,
+    RotationMode, WallpaperStyle,
 };
 use crate::state::{lock, AppState};
 
@@ -175,6 +175,18 @@ pub fn rescan_library_inner(app: &AppHandle) -> Result<LibrarySummary, String> {
     let settings = lock(&state.settings).clone();
     let pool = active_pool(&settings, chrono::Local::now());
     if pool.is_empty() {
+        // No folder is selected (or the profile folder is empty). Clear the
+        // cached library so old counts and previews do not stay visible.
+        let library = Library::empty(&settings.folder_path);
+        if let Err(err) = state.db.replace_library(&library.to_stored()) {
+            logging::warn(format!("could not cache library: {err}"));
+        }
+        for key in ["bag:Global", "bag:Hierarchical"] {
+            let _ = state.db.save_bag(key, &[]);
+        }
+        let _ = state.db.delete_meta("redo_stack");
+        *lock(&state.library) = library;
+        emit_state(app);
         return Ok(lock(&state.library).summary(&settings));
     }
     *lock(&state.scan_running) = true;
@@ -213,12 +225,14 @@ pub fn save_settings(
     new_settings.validate()?;
     let state = app.state::<AppState>();
     let roots_changed;
+    let style_changed;
     {
         let mut settings = lock(&state.settings);
         roots_changed = settings.folder_path != new_settings.folder_path
             || settings.work_folder != new_settings.work_folder
             || settings.personal_folder != new_settings.personal_folder
             || settings.context_rules_enabled != new_settings.context_rules_enabled;
+        style_changed = settings.wallpaper_style != new_settings.wallpaper_style;
         let exclusions_changed = settings.excluded_images != new_settings.excluded_images
             || settings.excluded_folders != new_settings.excluded_folders;
         if roots_changed || exclusions_changed {
@@ -246,10 +260,36 @@ pub fn save_settings(
     } else {
         emit_state(&app);
     }
+
+    // A new fit style must show on the wallpaper that is on the desktop now,
+    // not only after the next rotation.
+    if style_changed {
+        apply_style_to_current(&app, new_settings.wallpaper_style);
+    }
+
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
     let summary = lock(&state.library).summary(&settings);
     Ok(summary)
+}
+
+/// Re-apply the current wallpaper with `style` so a style change is visible at
+/// once. Does not record history and does not reset the rotation timer.
+fn apply_style_to_current(app: &AppHandle, style: WallpaperStyle) {
+    let state = app.state::<AppState>();
+    let Some(path) = lock(&state.current).as_ref().map(|c| c.path.clone()) else {
+        return;
+    };
+    if !Path::new(&path).exists() {
+        logging::warn(format!(
+            "could not apply the new fit style: wallpaper file is missing: {path}"
+        ));
+        return;
+    }
+    match crate::wallpaper::set_wallpaper(&path, style) {
+        Ok(()) => logging::info(format!("wallpaper style applied to current wallpaper: {style:?}")),
+        Err(err) => logging::warn(format!("could not apply the new fit style: {err}")),
+    }
 }
 
 #[tauri::command]
@@ -544,8 +584,10 @@ pub fn open_in_viewer(app: AppHandle, image_id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn reveal_in_explorer(app: AppHandle, image_id: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
     let image = library_image(&app, crate::ids::parse(&image_id)?)?;
-    reveal_in_file_manager(Path::new(&image.path))
+    app.opener()
+        .reveal_item_in_dir(&image.path)
         .map_err(|e| format!("could not show {} in Explorer: {e}", image.path))
 }
 
@@ -595,40 +637,17 @@ pub fn log_error(msg: String) {
 
 /// Reveal the log file in the system file manager and return its path.
 #[tauri::command(async)]
-pub fn open_log_file() -> Result<String, String> {
+pub fn open_log_file(app: AppHandle) -> Result<String, String> {
+    use tauri_plugin_opener::OpenerExt;
     let path = logging::log_path().to_path_buf();
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
     logging::info(format!("opening log file at {}", path.display()));
-    reveal_in_file_manager(&path).map_err(|err| format!("could not open {}: {err}", path.display()))?;
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|err| format!("could not open {}: {err}", path.display()))?;
     Ok(path.to_string_lossy().into_owned())
-}
-
-#[cfg(target_os = "windows")]
-fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
-    std::process::Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
-        .spawn()
-        .map(|_| ())
-}
-
-#[cfg(target_os = "macos")]
-fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
-    std::process::Command::new("open")
-        .arg("-R")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
-    let target = path.parent().unwrap_or(path);
-    std::process::Command::new("xdg-open")
-        .arg(target)
-        .spawn()
-        .map(|_| ())
 }
 
 #[cfg(test)]
