@@ -4236,6 +4236,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-autostart",
  "tauri-plugin-dialog",
+ "walkdir",
  "windows 0.58.0",
 ]
 

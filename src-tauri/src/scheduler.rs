@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager};
 use crate::context::active_pool;
 use crate::fullscreen::is_fullscreen_active;
 use crate::logging;
-use crate::scanner::scan_directories;
+use crate::scanner::top_level_images as scan_directories;
 use crate::settings::{AppSettings, RotationMode};
 use crate::state::{lock, AppState};
 use crate::wallpaper::set_wallpaper;

@@ -1,6 +1,7 @@
 mod commands;
 mod context;
 mod db;
+mod library;
 mod fullscreen;
 mod logging;
 mod paths;

@@ -4,7 +4,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::context::{active_profile, profile_label, Profile};
 use crate::logging;
-use crate::scanner::scan_directories;
+use crate::scanner::top_level_images as scan_directories;
 use crate::scheduler::{advance_wallpaper, restore_previous_wallpaper};
 use crate::settings::{save_settings as save_settings_to_disk, AppSettings};
 use crate::state::{lock, AppState};
