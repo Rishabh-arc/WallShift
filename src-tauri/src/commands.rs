@@ -3,9 +3,10 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::context::{active_profile, profile_label, Profile};
+use crate::history::{self, HistoryEntry};
 use crate::library::same_root;
 use crate::logging;
-use crate::scheduler::{advance_wallpaper, restore_previous_wallpaper};
+use crate::scheduler::{advance_wallpaper, apply_explicit, restore_previous_wallpaper};
 use crate::settings::{save_settings as save_settings_to_disk, AppSettings};
 use crate::state::{lock, AppState};
 
@@ -104,6 +105,28 @@ pub fn get_status(app: AppHandle) -> AppStatus {
         })
         .to_string(),
         last_error,
+    }
+}
+
+#[tauri::command]
+pub fn list_history(state: State<'_, AppState>, limit: usize, offset: usize) -> Vec<HistoryEntry> {
+    history::list(&state.db, limit.min(500), offset)
+}
+
+#[tauri::command(async)]
+pub fn clear_history(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    history::clear(&state.db)
+}
+
+/// Apply the image of a history row again. Returns false when the image is
+/// missing or cannot be applied.
+#[tauri::command(async)]
+pub fn apply_history(app: AppHandle, id: i64) -> bool {
+    let state = app.state::<AppState>();
+    match history::find(&state.db, id) {
+        Some(entry) => apply_explicit(&app, entry.image_id),
+        None => false,
     }
 }
 

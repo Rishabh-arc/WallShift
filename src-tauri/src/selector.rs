@@ -209,7 +209,33 @@ pub fn take_redo(state: &AppState, settings: &AppSettings) -> Option<Selection> 
 /// Choose the previous image: replay the redo stack first. Task 6 adds a
 /// history fallback when the redo stack is empty.
 pub fn select_previous(state: &AppState, settings: &AppSettings) -> Option<Selection> {
-    valid_redo(state, settings)
+    if let Some(selection) = valid_redo(state, settings) {
+        return Some(selection);
+    }
+    let current_id = lock(&state.current).as_ref().map(|c| c.image_id);
+    let library = lock(&state.library);
+    for entry in crate::history::list(&state.db, 50, 0) {
+        if Some(entry.image_id) == current_id || entry.missing {
+            continue;
+        }
+        if let Some(image) = library.find(entry.image_id) {
+            if !library.is_excluded(image, settings) {
+                return Some(Selection {
+                    image_id: entry.image_id,
+                    mode: settings.mode,
+                    strategy: if settings.mode == RotationMode::Random
+                        && settings.random_mode == RandomMode::Hierarchical
+                    {
+                        Some(settings.folder_strategy)
+                    } else {
+                        None
+                    },
+                    from_redo: false,
+                });
+            }
+        }
+    }
+    None
 }
 
 /// Start a fresh no-repeat cycle for both random modes.

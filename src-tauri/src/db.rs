@@ -32,7 +32,29 @@ CREATE TABLE IF NOT EXISTS shuffle_bags(key TEXT PRIMARY KEY, ids TEXT NOT NULL)
 CREATE TABLE IF NOT EXISTS library_images(image_id INTEGER PRIMARY KEY, path TEXT NOT NULL, folder TEXT NOT NULL, size INTEGER NOT NULL, modified INTEGER NOT NULL, format TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS library_folders(folder TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS library_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  image_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  folder TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  strategy TEXT NOT NULL,
+  applied_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_applied_at ON history(applied_at DESC);
 ";
+
+/// One history row. Paths and ids only; no image data is stored.
+#[derive(Debug, Clone)]
+pub struct HistoryRow {
+    pub id: i64,
+    pub image_id: u64,
+    pub path: String,
+    pub folder: String,
+    pub mode: String,
+    pub strategy: String,
+    pub applied_at: i64,
+}
 
 /// SQLite store for small key/value state, shuffle bags, and the library cache.
 /// One connection behind a mutex: every call is short and local.
@@ -226,6 +248,110 @@ impl Db {
             images,
             folders,
         })
+    }
+
+    pub fn latest_history_image_id(&self) -> Option<u64> {
+        let conn = lock(&self.conn);
+        conn.query_row(
+            "SELECT image_id FROM history ORDER BY applied_at DESC, id DESC LIMIT 1",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .map(|id| id as u64)
+    }
+
+    pub fn insert_history(
+        &self,
+        image_id: u64,
+        path: &str,
+        folder: &str,
+        mode: &str,
+        strategy: &str,
+        applied_at: i64,
+    ) -> Result<i64, String> {
+        let conn = lock(&self.conn);
+        conn.execute(
+            "INSERT INTO history(image_id, path, folder, mode, strategy, applied_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+            params![image_id as i64, path, folder, mode, strategy, applied_at],
+        )
+        .map_err(|e| format!("could not record history: {e}"))?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    fn history_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
+        Ok(HistoryRow {
+            id: row.get(0)?,
+            image_id: row.get::<_, i64>(1)? as u64,
+            path: row.get(2)?,
+            folder: row.get(3)?,
+            mode: row.get(4)?,
+            strategy: row.get(5)?,
+            applied_at: row.get(6)?,
+        })
+    }
+
+    pub fn history_rows(&self, limit: usize, offset: usize) -> Vec<HistoryRow> {
+        let conn = lock(&self.conn);
+        conn.prepare("SELECT id, image_id, path, folder, mode, strategy, applied_at FROM history ORDER BY applied_at DESC, id DESC LIMIT ?1 OFFSET ?2")
+            .ok()
+            .and_then(|mut stmt| {
+                stmt.query_map(params![limit as i64, offset as i64], Self::history_from_row)
+                    .ok()
+                    .map(|rows| rows.flatten().collect())
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn history_row(&self, id: i64) -> Option<HistoryRow> {
+        let conn = lock(&self.conn);
+        conn.query_row(
+            "SELECT id, image_id, path, folder, mode, strategy, applied_at FROM history WHERE id = ?1",
+            params![id],
+            Self::history_from_row,
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    pub fn clear_history(&self) -> Result<(), String> {
+        let conn = lock(&self.conn);
+        conn.execute("DELETE FROM history", [])
+            .map(|_| ())
+            .map_err(|e| format!("could not clear history: {e}"))
+    }
+
+    pub fn latest_history_id(&self) -> Option<i64> {
+        let conn = lock(&self.conn);
+        conn.query_row("SELECT MAX(id) FROM history", [], |row| row.get::<_, Option<i64>>(0))
+            .ok()
+            .flatten()
+    }
+
+    pub fn last_history_applied_at(&self) -> Option<i64> {
+        let conn = lock(&self.conn);
+        conn.query_row("SELECT MAX(applied_at) FROM history", [], |row| {
+            row.get::<_, Option<i64>>(0)
+        })
+        .ok()
+        .flatten()
+    }
+
+    pub fn recent_history(&self) -> Vec<(u64, i64)> {
+        let conn = lock(&self.conn);
+        conn.prepare("SELECT image_id, MAX(applied_at) FROM history GROUP BY image_id")
+            .ok()
+            .and_then(|mut stmt| {
+                stmt.query_map([], |row| {
+                    Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)?))
+                })
+                .ok()
+                .map(|rows| rows.flatten().collect())
+            })
+            .unwrap_or_default()
     }
 }
 

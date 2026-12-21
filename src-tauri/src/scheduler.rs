@@ -150,6 +150,29 @@ pub fn restore_previous_wallpaper(app: &AppHandle) -> bool {
     }
 }
 
+/// Apply a specific image now (history reapply, UI actions).
+pub fn apply_explicit(app: &AppHandle, image_id: u64) -> bool {
+    let state = app.state::<AppState>();
+    let settings = lock(&state.settings).clone();
+    let pool = active_pool(&settings, chrono::Local::now());
+    if pool.is_empty() || !ensure_library(&state, &pool) {
+        return false;
+    }
+    let selection = Selection {
+        image_id,
+        mode: settings.mode,
+        strategy: if settings.mode == crate::settings::RotationMode::Random
+            && settings.random_mode == crate::settings::RandomMode::Hierarchical
+        {
+            Some(settings.folder_strategy)
+        } else {
+            None
+        },
+        from_redo: false,
+    };
+    apply_selection(&state, &selection, false, false)
+}
+
 /// Pause or resume automatic rotation. Manual actions still work.
 pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
     let state = app.state::<AppState>();
@@ -202,7 +225,22 @@ fn apply_selection(
         mode: selection.mode,
         strategy: selection.strategy,
     };
-    let previous = lock(&state.current).replace(current);
+    let previous = lock(&state.current).replace(current.clone());
+
+    // Persist what is on the desktop so a restart restores the same state.
+    let _ = state.db.set_meta("current_image_id", &current.image_id.to_string());
+    let _ = state.db.set_meta("current_path", &current.path);
+    let _ = state.db.set_meta("current_applied_at", &current.applied_at.to_string());
+    let _ = state
+        .db
+        .set_meta("current_mode", crate::history::mode_text(current.mode));
+    let _ = state.db.set_meta(
+        "current_strategy",
+        &crate::history::strategy_text(current.strategy),
+    );
+    if let Err(err) = crate::history::record(&state.db, &current) {
+        logging::warn(format!("could not record history: {err}"));
+    }
 
     if fresh_selection {
         let _ = state.db.delete_meta("redo_stack");
