@@ -54,28 +54,6 @@ pub struct ScanOutcome {
     pub scanned_at: i64,
 }
 
-/// Temporary helper kept for the old scheduler/commands until Task 5/7
-/// replace them: lists image paths directly inside one folder.
-pub fn top_level_images(folder: &str) -> Vec<String> {
-    let path = Path::new(folder);
-    let Ok(entries) = std::fs::read_dir(path) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-            if SUPPORTED_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
-                out.push(p.to_string_lossy().into_owned());
-            }
-        }
-    }
-    out
-}
-
 /// FNV-1a 64-bit hash of the lowercased path.
 ///
 /// Windows paths compare case-insensitively, so `D:\Pics\A.JPG` and

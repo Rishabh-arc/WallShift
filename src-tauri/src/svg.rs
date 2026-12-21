@@ -72,12 +72,14 @@ fn render_png(
     height: u32,
     mode: FitMode,
 ) -> Result<Vec<u8>, String> {
-    let mut opt = usvg::Options::default();
     // Resolve <image href="..."> relatives against the SVG's own folder, so
     // self-made SVG slideshows can embed local images next to the .svg file.
-    opt.resources_dir = std::path::Path::new(source_path)
-        .parent()
-        .map(std::path::Path::to_path_buf);
+    let mut opt = usvg::Options {
+        resources_dir: std::path::Path::new(source_path)
+            .parent()
+            .map(std::path::Path::to_path_buf),
+        ..usvg::Options::default()
+    };
     // System fonts are needed to draw <text>; load them before parsing.
     opt.fontdb_mut().load_system_fonts();
 

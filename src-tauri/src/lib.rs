@@ -7,6 +7,7 @@ mod history;
 mod logging;
 mod paths;
 mod power;
+mod protocol;
 mod random;
 mod selector;
 mod scanner;
@@ -14,6 +15,7 @@ mod scheduler;
 mod settings;
 mod state;
 mod svg;
+mod thumbs;
 mod tray;
 mod wallpaper;
 
@@ -29,6 +31,17 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| {
+            let (status, content_type, body) = protocol::handle(ctx.app_handle(), request.uri().path());
+            tauri::http::Response::builder()
+                .status(status)
+                .header("Content-Type", content_type)
+                .header("Access-Control-Allow-Origin", "*")
+                .header("Cache-Control", "no-store")
+                .body(body)
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        })
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -39,16 +52,25 @@ pub fn run() {
             commands::get_status,
             commands::next_wallpaper,
             commands::previous_wallpaper,
-            commands::select_folder,
-            commands::log_error,
-            commands::hide_window,
-            commands::resize_window,
-            commands::start_drag,
-            commands::set_force_mode,
-            commands::open_log_file,
+            commands::change_now,
+            commands::set_paused,
+            commands::reset_shuffle_cycle,
+            commands::rescan_library,
+            commands::get_library_summary,
+            commands::list_images,
+            commands::get_folders,
+            commands::set_image_excluded,
+            commands::set_folder_excluded,
             commands::list_history,
             commands::clear_history,
             commands::apply_history,
+            commands::open_in_viewer,
+            commands::reveal_in_explorer,
+            commands::copy_image_path,
+            commands::select_folder,
+            commands::set_force_mode,
+            commands::open_log_file,
+            commands::log_error,
         ])
         .setup(|app| {
             let settings = settings::load_settings(app.handle());
@@ -103,6 +125,27 @@ pub fn run() {
             }
             scheduler::start_scheduler(app.handle().clone());
 
+            // Scan in the background so startup is not blocked by a big
+            // folder tree.
+            let scan_handle = app.handle().clone();
+            let spawn_result = std::thread::Builder::new()
+                .name("wallshift-startup-scan".to_string())
+                .spawn(move || {
+                    let folder = {
+                        let state = scan_handle.state::<AppState>();
+                        let folder = state::lock(&state.settings).folder_path.clone();
+                        folder
+                    };
+                    if !folder.is_empty() {
+                        if let Err(err) = commands::rescan_library_inner(&scan_handle) {
+                            logging::error(format!("startup scan failed: {err}"));
+                        }
+                    }
+                });
+            if let Err(err) = spawn_result {
+                logging::error(format!("could not start scan thread: {err}"));
+            }
+
             let args: Vec<String> = std::env::args().collect();
             if !args.contains(&"--autostart".to_string()) {
                 if let Some(window) = app.get_webview_window("main") {
@@ -113,14 +156,13 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if let Err(err) = window.hide() {
                     logging::error(format!("could not hide window: {err}"));
                 }
                 api.prevent_close();
             }
-            _ => {}
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

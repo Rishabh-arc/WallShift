@@ -43,11 +43,8 @@ pub fn log(level: &str, message: impl AsRef<str>) {
 
     let path = log_path();
     rotate_if_needed(path);
-    match OpenOptions::new().create(true).append(true).open(path) {
-        Ok(mut file) => {
-            let _ = file.write_all(line.as_bytes());
-        }
-        Err(_) => {}
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = file.write_all(line.as_bytes());
     }
 }
 

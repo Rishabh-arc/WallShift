@@ -107,6 +107,7 @@ pub fn clear(db: &Db) -> Result<(), String> {
     db.clear_history()
 }
 
+#[allow(dead_code)]
 pub fn latest_id(db: &Db) -> Option<i64> {
     db.latest_history_id()
 }

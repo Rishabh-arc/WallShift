@@ -320,7 +320,7 @@ mod tests {
 
         // Rebuild state from the same DB and library, as after a restart.
         let db = Db::open(&db_path).unwrap();
-        let mut restored = make_state(settings.clone(), db, library);
+        let restored = make_state(settings.clone(), db, library);
         let image = lock(&restored.library).find(current_id).cloned().unwrap();
         *lock(&restored.current) = Some(crate::state::CurrentWallpaper {
             image_id: current_id,

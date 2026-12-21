@@ -295,8 +295,10 @@ mod tests {
 
     #[test]
     fn validate_rejects_interval_out_of_range() {
-        let mut s = AppSettings::default();
-        s.interval_minutes = 0;
+        let mut s = AppSettings {
+            interval_minutes: 0,
+            ..AppSettings::default()
+        };
         assert!(s.validate().is_err());
         s.interval_minutes = 1441;
         assert!(s.validate().is_err());

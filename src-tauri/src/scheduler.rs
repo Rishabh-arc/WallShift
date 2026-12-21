@@ -80,6 +80,7 @@ pub fn next_change_at(last_change_unix: i64, interval_minutes: u32) -> i64 {
 /// Seconds left until the next change, measured from the last success.
 /// A clock that moved backwards starts a fresh interval instead of firing a
 /// burst of changes.
+#[allow(dead_code)]
 pub fn remaining_secs(last_success_unix: i64, interval_minutes: u32, now_unix: i64) -> u64 {
     let interval = interval_minutes as i64 * 60;
     if now_unix < last_success_unix {
@@ -139,7 +140,7 @@ fn tick(app: &AppHandle) {
     *lock(&state.is_battery_paused) = on_battery;
     let has_images = !lock(&state.library).included_ids(&settings).is_empty();
     let rotation = rotation_state(&settings, manually_paused, fullscreen, on_battery, has_images);
-    update_tray_tooltip(app, rotation, &settings);
+    update_tray_tooltip(app, rotation, &settings, manually_paused);
     if rotation != RotationState::Active {
         return;
     }
@@ -360,7 +361,13 @@ fn apply_selection(
     true
 }
 
-fn update_tray_tooltip(app: &AppHandle, rotation: RotationState, settings: &AppSettings) {
+fn update_tray_tooltip(
+    app: &AppHandle,
+    rotation: RotationState,
+    settings: &AppSettings,
+    manually_paused: bool,
+) {
+    crate::tray::update_toggle_label(manually_paused);
     let label = rotation.label();
     let profile = if settings.context_rules_enabled {
         crate::context::profile_label(Some(crate::context::active_profile(

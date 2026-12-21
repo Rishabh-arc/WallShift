@@ -15,17 +15,16 @@
       {
         "label": "main",
         "title": "WallShift",
-        "width": 480,
-        "height": 800,
-        "resizable": false,
-        "maximizable": false,
-        "visible": false,
-        "decorations": false,
-        "transparent": true
+        "width": 1120,
+        "height": 720,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "visible": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; img-src 'self' http://wshift.localhost https://wshift.localhost data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -35,7 +34,9 @@
         "language": "en-US"
       },
       "nsis": {
-        "languages": ["English"]
+        "languages": [
+          "English"
+        ]
       }
     },
     "icon": [

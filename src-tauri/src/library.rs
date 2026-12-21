@@ -325,11 +325,13 @@ mod tests {
     #[test]
     fn non_recursive_folder_exclusion_keeps_subfolders() {
         let lib = fixture("nonrec");
-        let mut settings = AppSettings::default();
-        settings.excluded_folders = vec![FolderExclusion {
-            folder: "Anime/One Piece".into(),
-            recursive: false,
-        }];
+        let settings = AppSettings {
+            excluded_folders: vec![FolderExclusion {
+                folder: "Anime/One Piece".into(),
+                recursive: false,
+            }],
+            ..AppSettings::default()
+        };
         let ids = lib.included_ids(&settings);
         assert!(!ids.contains(&id_of(&lib, "3.jpg")));
         assert_eq!(ids.len(), 5);
@@ -338,11 +340,13 @@ mod tests {
     #[test]
     fn recursive_folder_exclusion_removes_subfolders() {
         let lib = fixture("rec");
-        let mut settings = AppSettings::default();
-        settings.excluded_folders = vec![FolderExclusion {
-            folder: "Anime".into(),
-            recursive: true,
-        }];
+        let settings = AppSettings {
+            excluded_folders: vec![FolderExclusion {
+                folder: "Anime".into(),
+                recursive: true,
+            }],
+            ..AppSettings::default()
+        };
         let ids = lib.included_ids(&settings);
         for name in ["1.jpg", "2.jpg", "3.jpg"] {
             assert!(!ids.contains(&id_of(&lib, name)), "{name} must be excluded");
@@ -356,11 +360,13 @@ mod tests {
     #[test]
     fn single_level_folder_exclusion_does_not_exclude_children() {
         let lib = fixture("singlelevel");
-        let mut settings = AppSettings::default();
-        settings.excluded_folders = vec![FolderExclusion {
-            folder: "Anime".into(),
-            recursive: false,
-        }];
+        let settings = AppSettings {
+            excluded_folders: vec![FolderExclusion {
+                folder: "Anime".into(),
+                recursive: false,
+            }],
+            ..AppSettings::default()
+        };
         let ids = lib.included_ids(&settings);
         assert_eq!(ids.len(), 6, "Anime has no direct images, children stay");
     }

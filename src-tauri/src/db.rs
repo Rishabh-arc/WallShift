@@ -324,6 +324,7 @@ impl Db {
             .map_err(|e| format!("could not clear history: {e}"))
     }
 
+    #[allow(dead_code)]
     pub fn latest_history_id(&self) -> Option<i64> {
         let conn = lock(&self.conn);
         conn.query_row("SELECT MAX(id) FROM history", [], |row| row.get::<_, Option<i64>>(0))

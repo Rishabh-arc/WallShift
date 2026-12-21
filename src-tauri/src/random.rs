@@ -31,6 +31,7 @@ pub fn refill_bag(pool: &[u64], current: Option<u64>, rng: &mut impl Rng) -> Vec
 /// add newly discovered IDs, shuffle so the new IDs are not stuck at the end.
 ///
 /// Without a record of the previous pool every missing ID is treated as new.
+#[allow(dead_code)]
 pub fn sync_bag(bag: &mut Vec<u64>, pool: &[u64], rng: &mut impl Rng) {
     sync_bag_against(bag, pool, &[], rng);
 }
@@ -84,7 +85,7 @@ pub fn eligible_folders(
         .iter()
         .enumerate()
         .filter(|(_, node)| {
-            let within_depth = max_depth.map_or(true, |depth| node.depth <= depth);
+            let within_depth = max_depth.is_none_or(|depth| node.depth <= depth);
             let has_unseen = node.direct_images.iter().any(|id| unseen.contains(id));
             let strategy_ok = match strategy {
                 FolderStrategy::AnyFolder | FolderStrategy::TopLevelFirst => true,
