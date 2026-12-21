@@ -48,22 +48,6 @@ pub struct FolderNode {
     pub is_leaf: bool,
 }
 
-impl FolderNode {
-    /// Whether `self.rel_path + "/"` is a prefix boundary for folder rules.
-    fn contains_folder(&self, folder: &str, recursive: bool) -> bool {
-        if folder == self.rel_path {
-            return true;
-        }
-        if !recursive || self.rel_path.is_empty() {
-            return false;
-        }
-        folder
-            .strip_prefix(&self.rel_path)
-            .map(|rest| rest.starts_with('/'))
-            .unwrap_or(false)
-    }
-}
-
 impl Library {
     pub fn empty(root: &str) -> Library {
         Library {

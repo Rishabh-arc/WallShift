@@ -5,6 +5,8 @@ mod library;
 mod fullscreen;
 mod logging;
 mod paths;
+mod random;
+mod selector;
 mod scanner;
 mod scheduler;
 mod settings;
@@ -14,7 +16,6 @@ mod tray;
 mod wallpaper;
 
 use state::AppState;
-use std::sync::Mutex;
 use std::time::Instant;
 use tauri::Manager;
 
@@ -56,18 +57,24 @@ pub fn run() {
                 settings.pause_on_fullscreen,
             ));
 
-            app.manage(AppState {
-                settings: Mutex::new(settings),
-                current_image: Mutex::new(None),
-                is_paused: Mutex::new(false),
-                is_fullscreen_paused: Mutex::new(false),
-                history: Mutex::new(Vec::new()),
-                redo: Mutex::new(Vec::new()),
-                shuffle_bag: Mutex::new(Vec::new()),
-                last_change: Mutex::new(Instant::now()),
-                failed_images: Mutex::new(Vec::new()),
-                last_error: Mutex::new(None),
-            });
+            let db = match crate::db::Db::open(&paths::db_path()) {
+                Ok(db) => db,
+                Err(err) => {
+                    logging::error(format!("could not open database: {err}"));
+                    let fallback = std::env::temp_dir().join("wallshift-fallback.db");
+                    crate::db::Db::open(&fallback).expect("fallback database must open")
+                }
+            };
+            let library = crate::library::Library::empty(&settings.folder_path);
+            let restore_path = settings.folder_path.clone();
+            logging::info(format!("library root prepared: {restore_path}"));
+            app.manage(AppState::new(
+                settings,
+                db,
+                library,
+                None,
+                Instant::now(),
+            ));
 
             // A tray failure must not take the whole app down with a bare
             // panic and no window, which is what `.expect(...)` used to do.

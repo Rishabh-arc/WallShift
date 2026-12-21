@@ -3,8 +3,8 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::context::{active_profile, profile_label, Profile};
+use crate::library::same_root;
 use crate::logging;
-use crate::scanner::top_level_images as scan_directories;
 use crate::scheduler::{advance_wallpaper, restore_previous_wallpaper};
 use crate::settings::{save_settings as save_settings_to_disk, AppSettings};
 use crate::state::{lock, AppState};
@@ -28,24 +28,30 @@ pub fn get_settings(state: State<'_, AppState>) -> AppSettings {
 }
 
 #[tauri::command(async)]
-pub fn save_settings(
-    app: AppHandle,
-    new_settings: AppSettings,
-) -> Result<(), String> {
+pub fn save_settings(app: AppHandle, new_settings: AppSettings) -> Result<(), String> {
     new_settings.validate()?;
     let state = app.state::<AppState>();
     {
         let mut settings = lock(&state.settings);
-        if settings.folder_path != new_settings.folder_path
+        let roots_changed = settings.folder_path != new_settings.folder_path
             || settings.work_folder != new_settings.work_folder
             || settings.personal_folder != new_settings.personal_folder
-            || settings.context_rules_enabled != new_settings.context_rules_enabled
-        {
-            lock(&state.history).clear();
-            lock(&state.redo).clear();
-            lock(&state.shuffle_bag).clear();
+            || settings.context_rules_enabled != new_settings.context_rules_enabled;
+        let exclusions_changed = settings.excluded_images != new_settings.excluded_images
+            || settings.excluded_folders != new_settings.excluded_folders;
+        if roots_changed || exclusions_changed {
+            let _ = state.db.clear_bags();
+            let _ = state.db.delete_meta("redo_stack");
             // Folders changed: forget which files previously failed.
             lock(&state.failed_images).clear();
+        }
+        if roots_changed {
+            let new_root = new_settings.folder_path.clone();
+            if !lock(&state.library).root.as_os_str().is_empty()
+                && !same_root(&lock(&state.library).root, std::path::Path::new(&new_root))
+            {
+                *lock(&state.library) = crate::library::Library::empty(&new_root);
+            }
         }
         *settings = new_settings.clone();
     }
@@ -61,8 +67,7 @@ pub fn save_settings(
 }
 
 /// Runs off the main thread (`async`): it touches the file system and the shell
-/// notification state, and the frontend polls it every two seconds. Doing that
-/// work on the UI thread is what makes a window stop responding.
+/// notification state.
 #[tauri::command(async)]
 pub fn get_status(app: AppHandle) -> AppStatus {
     let state = app.state::<AppState>();
@@ -72,11 +77,10 @@ pub fn get_status(app: AppHandle) -> AppStatus {
     *lock(&state.is_fullscreen_paused) = paused_fullscreen;
     let manually_paused = *lock(&state.is_paused);
     let is_paused = manually_paused || paused_fullscreen;
-    let current_image = lock(&state.current_image).clone();
-    let can_previous = !lock(&state.history).is_empty();
+    let current_image = lock(&state.current).as_ref().map(|c| c.path.clone());
+    let can_previous = state.db.get_meta("redo_stack").is_some();
     let now = chrono::Local::now();
-    let pool = crate::context::active_pool(&settings, now);
-    let total_images = scan_directories(&pool).len();
+    let total_images = lock(&state.library).images.len();
     let time_remaining = if is_paused {
         0
     } else {
@@ -129,9 +133,8 @@ pub fn set_force_mode(app: AppHandle, mode: Option<Profile>) -> Result<(), Strin
         settings.force_mode = mode;
         settings.clone()
     };
-    lock(&state.history).clear();
-    lock(&state.redo).clear();
-    lock(&state.shuffle_bag).clear();
+    let _ = state.db.clear_bags();
+    let _ = state.db.delete_meta("redo_stack");
     lock(&state.failed_images).clear();
     save_settings_to_disk(&app, &settings)
 }

@@ -1,5 +1,5 @@
-use rand::seq::SliceRandom;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -7,13 +7,13 @@ use tauri::{AppHandle, Manager};
 
 use crate::context::active_pool;
 use crate::fullscreen::is_fullscreen_active;
+use crate::library::{same_root, Library};
 use crate::logging;
-use crate::scanner::top_level_images as scan_directories;
-use crate::settings::{AppSettings, RotationMode};
-use crate::state::{lock, AppState};
+use crate::scanner;
+use crate::selector::{self, Selection};
+use crate::settings::AppSettings;
+use crate::state::{lock, AppState, CurrentWallpaper};
 use crate::wallpaper::set_wallpaper;
-
-const HISTORY_LIMIT: usize = 50;
 
 /// How many different images one rotation tick may try before giving up.
 /// One unusable file (corrupt, unsupported format) must not turn the whole
@@ -47,7 +47,10 @@ fn tick(app: &AppHandle) {
     let fullscreen = settings.pause_on_fullscreen && is_fullscreen_active();
     *lock(&state.is_fullscreen_paused) = fullscreen;
     update_tray_tooltip(app, fullscreen, manually_paused, &settings);
-    if fullscreen || active_pool(&settings, chrono::Local::now()).is_empty() {
+    if fullscreen {
+        return;
+    }
+    if active_pool(&settings, chrono::Local::now()).is_empty() {
         return;
     }
 
@@ -55,6 +58,27 @@ fn tick(app: &AppHandle) {
     if elapsed >= settings.interval_minutes as u64 * 60 {
         advance_wallpaper(app, false);
     }
+}
+
+/// Make sure the in-memory library matches `pool`, rescanning when the pool
+/// folder (or the profile folder) changed. Returns false when the folder has
+/// no images at all.
+fn ensure_library(state: &AppState, pool: &str) -> bool {
+    let needs_scan = {
+        let library = lock(&state.library);
+        library.root.as_os_str().is_empty()
+            || !same_root(&library.root, Path::new(pool))
+            || library.scanned_at == 0
+    };
+    if needs_scan {
+        let outcome = scanner::scan(Path::new(pool));
+        let library = Library::from_outcome(outcome);
+        if let Err(err) = state.db.replace_library(&library.to_stored()) {
+            logging::warn(format!("could not cache library: {err}"));
+        }
+        *lock(&state.library) = library;
+    }
+    !lock(&state.library).images.is_empty()
 }
 
 /// Apply the next wallpaper.
@@ -66,62 +90,132 @@ fn tick(app: &AppHandle) {
 pub fn advance_wallpaper(app: &AppHandle, from_manual: bool) -> bool {
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
-    let pool = active_pool(&settings, chrono::Local::now());
+    let now = chrono::Local::now();
+    let pool = active_pool(&settings, now);
     if pool.is_empty() {
+        return false;
+    }
+    if !ensure_library(&state, &pool) {
         return false;
     }
 
     if from_manual {
-        if let Some(candidate) = pop_existing(&state.redo) {
-            return commit_wallpaper(&state, candidate, false, false);
+        // Manual Next replays images skipped with Previous first.
+        if let Some(selection) = selector::take_redo(&state, &settings) {
+            if apply_selection(&state, &selection, false, false) {
+                return true;
+            }
         }
     }
 
-    let images = scan_directories(&pool);
-    if images.is_empty() {
-        return false;
-    }
-    let candidates = usable_images(&state, &images);
-
-    let mut tried: Vec<String> = Vec::new();
+    let mut tried: Vec<u64> = Vec::new();
     for _ in 0..MAX_ATTEMPTS {
-        let candidate = if settings.mode == RotationMode::Random {
-            pick_from_shuffle_bag(&state, &candidates, &tried)
-        } else {
-            select_sequential(&state, &candidates, &tried)
-        };
-        let Some(candidate) = candidate else {
+        let Some(selection) = selector::select_next(&state, &settings, &pool, &tried) else {
             break;
         };
-        tried.push(candidate.clone());
-        if commit_wallpaper(&state, candidate, true, false) {
+        tried.push(selection.image_id);
+        if apply_selection(&state, &selection, true, false) {
             return true;
         }
     }
 
-    let message = format!(
-        "no wallpaper could be applied from {pool} ({} candidate(s) tried)",
-        tried.len()
-    );
-    logging::error(&message);
-    *lock(&state.last_error) = Some(message);
+    if !tried.is_empty() {
+        let message = format!(
+            "no wallpaper could be applied from {pool} ({} candidate(s) tried)",
+            tried.len()
+        );
+        logging::error(&message);
+        *lock(&state.last_error) = Some(message);
+    }
     // Wait a whole interval before trying again so a bad folder does not become
     // a once-per-second retry loop.
     *lock(&state.last_change) = Instant::now();
     false
 }
 
-/// Restore the most recent wallpaper from history.
+/// Apply the previous wallpaper (redo stack first, history fallback later).
 pub fn restore_previous_wallpaper(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
-    if active_pool(&settings, chrono::Local::now()).is_empty() {
+    let pool = active_pool(&settings, chrono::Local::now());
+    if pool.is_empty() {
         return false;
     }
-    match pop_existing(&state.history) {
-        Some(candidate) => commit_wallpaper(&state, candidate, false, true),
+    if !ensure_library(&state, &pool) {
+        return false;
+    }
+    match selector::select_previous(&state, &settings) {
+        Some(selection) => apply_selection(&state, &selection, false, true),
         None => false,
     }
+}
+
+/// Pause or resume automatic rotation. Manual actions still work.
+pub fn set_paused(app: &AppHandle, paused: bool) -> bool {
+    let state = app.state::<AppState>();
+    *lock(&state.is_paused) = paused;
+    logging::info(if paused {
+        "rotation paused by user"
+    } else {
+        "rotation resumed by user"
+    });
+    true
+}
+
+/// Apply one selected image and update state. Returns false without touching
+/// the timer when the image could not be applied, so the caller can try
+/// another candidate.
+fn apply_selection(
+    state: &AppState,
+    selection: &Selection,
+    fresh_selection: bool,
+    push_current_to_redo: bool,
+) -> bool {
+    let Some(image) = lock(&state.library).find(selection.image_id).cloned() else {
+        return false;
+    };
+    if !Path::new(&image.path).exists() {
+        let message = format!("wallpaper file is missing: {}", image.path);
+        logging::error(&message);
+        *lock(&state.last_error) = Some(message);
+        return false;
+    }
+    if let Err(err) = set_wallpaper(&image.path) {
+        let message = format!("failed to apply wallpaper {}: {err}", image.path);
+        logging::error(&message);
+        *lock(&state.last_error) = Some(message);
+        let mut failed = lock(&state.failed_images);
+        if !failed.contains(&image.id) {
+            failed.push(image.id);
+        }
+        return false;
+    }
+
+    logging::info(format!("wallpaper applied: {}", image.file_name));
+
+    let current = CurrentWallpaper {
+        image_id: image.id,
+        path: image.path.clone(),
+        file_name: image.file_name.clone(),
+        folder: image.folder.clone(),
+        applied_at: chrono::Utc::now().timestamp(),
+        mode: selection.mode,
+        strategy: selection.strategy,
+    };
+    let previous = lock(&state.current).replace(current);
+
+    if fresh_selection {
+        let _ = state.db.delete_meta("redo_stack");
+    }
+    if push_current_to_redo {
+        if let Some(prev) = previous {
+            selector::push_redo(state, prev.image_id);
+        }
+    }
+    lock(&state.failed_images).retain(|id| *id != image.id);
+    *lock(&state.last_error) = None;
+    *lock(&state.last_change) = Instant::now();
+    true
 }
 
 fn update_tray_tooltip(
@@ -163,125 +257,4 @@ fn update_tray_tooltip(
     if let Some(tray) = app.tray_by_id("main-tray") {
         let _ = tray.set_tooltip(Some(text));
     }
-}
-
-fn pop_existing(stack: &Mutex<Vec<String>>) -> Option<String> {
-    let mut entries = lock(stack);
-    while let Some(candidate) = entries.pop() {
-        if std::path::Path::new(&candidate).exists() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-/// Images that have not already failed to apply this session.
-///
-/// If every image failed (for example the whole folder is unreadable) the full
-/// list is used again, so a transient error can never empty the rotation.
-fn usable_images(state: &AppState, images: &[String]) -> Vec<String> {
-    let failed = lock(&state.failed_images);
-    if failed.is_empty() {
-        return images.to_vec();
-    }
-    let usable: Vec<String> = images
-        .iter()
-        .filter(|image| !failed.iter().any(|failed| failed == *image))
-        .cloned()
-        .collect();
-    if usable.is_empty() {
-        images.to_vec()
-    } else {
-        usable
-    }
-}
-
-fn pick_from_shuffle_bag(
-    state: &AppState,
-    images: &[String],
-    exclude: &[String],
-) -> Option<String> {
-    let mut bag = lock(&state.shuffle_bag);
-    for _ in 0..2 {
-        if bag.is_empty() {
-            *bag = images.to_vec();
-            if let Some(current) = lock(&state.current_image).clone() {
-                bag.retain(|image| image != &current);
-            }
-            bag.retain(|image| !exclude.contains(image));
-            bag.shuffle(&mut rand::thread_rng());
-        }
-        while let Some(candidate) = bag.pop() {
-            if std::path::Path::new(&candidate).exists() && !exclude.contains(&candidate) {
-                return Some(candidate);
-            }
-        }
-    }
-    images
-        .iter()
-        .find(|image| !exclude.contains(image))
-        .cloned()
-}
-
-fn select_sequential(state: &AppState, images: &[String], exclude: &[String]) -> Option<String> {
-    let current = lock(&state.current_image).clone();
-    let start = current
-        .and_then(|c| images.iter().position(|image| image == &c))
-        .map(|position| position + 1)
-        .unwrap_or(0);
-    (0..images.len())
-        .map(|offset| &images[(start + offset) % images.len()])
-        .find(|candidate| !exclude.contains(candidate))
-        .cloned()
-}
-
-/// Apply a wallpaper and update the history, redo stack, and timer.
-///
-/// Returns `false` (without touching the timer) when the image could not be
-/// applied, so the caller can fall back to another candidate.
-pub(crate) fn commit_wallpaper(
-    state: &AppState,
-    img: String,
-    fresh_selection: bool,
-    restore_previous: bool,
-) -> bool {
-    if let Err(err) = set_wallpaper(&img) {
-        let message = format!("failed to apply wallpaper {img}: {err}");
-        logging::error(&message);
-        *lock(&state.last_error) = Some(message);
-        let mut failed = lock(&state.failed_images);
-        if !failed.iter().any(|entry| entry == &img) {
-            failed.push(img);
-        }
-        return false;
-    }
-
-    logging::info(format!("wallpaper applied: {}", file_name(&img)));
-
-    let previous = lock(&state.current_image).replace(img);
-    if let Some(prev) = previous {
-        if restore_previous {
-            lock(&state.redo).push(prev);
-        } else {
-            let mut history = lock(&state.history);
-            history.push(prev);
-            if history.len() > HISTORY_LIMIT {
-                let excess = history.len() - HISTORY_LIMIT;
-                history.drain(..excess);
-            }
-        }
-    }
-    if fresh_selection {
-        lock(&state.redo).clear();
-    }
-    *lock(&state.last_error) = None;
-    *lock(&state.last_change) = Instant::now();
-    true
-}
-
-fn file_name(path: &str) -> String {
-    std::path::Path::new(path)
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
 }

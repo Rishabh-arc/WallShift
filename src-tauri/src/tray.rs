@@ -126,9 +126,8 @@ fn set_force_mode(app: &AppHandle, mode: Option<Profile>) -> Result<(), String> 
         settings.force_mode = mode;
         settings.clone()
     };
-    lock(&state.history).clear();
-    lock(&state.redo).clear();
-    lock(&state.shuffle_bag).clear();
+    let _ = state.db.clear_bags();
+    let _ = state.db.delete_meta("redo_stack");
     lock(&state.failed_images).clear();
     logging::info(format!(
         "profile override: {}",
