@@ -298,7 +298,8 @@ fn apply_selection(
         *lock(&state.last_error) = Some(message);
         return false;
     }
-    if let Err(err) = set_wallpaper(&image.path) {
+    let style = lock(&state.settings).wallpaper_style;
+    if let Err(err) = set_wallpaper(&image.path, style) {
         let message = format!("failed to apply wallpaper {}: {err}", image.path);
         logging::error(&message);
         *lock(&state.last_error) = Some(message);
