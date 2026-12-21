@@ -1,79 +1,45 @@
 # Changelog
 
-All notable changes to ShufflePaper are documented here.
+All notable changes to WallShift are documented here. The format follows Keep a Changelog.
 
-## [0.4.0] - 2026-09-23
-
-### Added
-
-- **Static SVG wallpaper support** — `.svg` files in the wallpaper folder are now rotated like any other image. They are rasterized to a PNG at the primary screen resolution (cover-fit, centered) and cached under `%LOCALAPPDATA%\ShufflePaper\svg-cache`, keyed by file path and modification time, so each SVG is rendered only once. Embedded CSS styling and `<text>` elements (via system fonts) are supported, as well as `<image>` references to files in the same folder.
-- **Log file** — the app now writes a persistent log to `%LOCALAPPDATA%\ShufflePaper\logs\shufflepaper.log` (rotated at ~1 MB, panic messages included) and the status panel links to it with **Open log file**.
-
-### Fixed
-
-- **Window freezing on wallpaper changes** — applying a wallpaper used to broadcast `WM_SETTINGCHANGE` with a *blocking* system message from whichever thread made the call, and manual changes ran on the UI thread: one busy or unresponsive window (including the app's own webview) could stall that call indefinitely, leaving the app unresponsive and the wallpaper unchanged until it was restarted. The wallpaper is now applied without that broadcast and other windows are notified asynchronously, and every wallpaper change runs on a worker thread instead of the UI thread.
-- **Silent failures** — wallpaper errors, SVG rasterization errors, panics, and pause/resume transitions are now logged and surfaced in the status panel instead of being discarded without a trace.
-- **Rotation no longer stops silently** — a panic in the rotation loop used to kill its thread permanently, and a single poisoned lock made every later operation fail, so only a restart recovered the app. The loop is now panic-tolerant and the shared state recovers from poisoning.
-- **One bad file no longer blocks rotation** — if an image cannot be applied, up to three other candidates are tried before giving up, and a failed tick waits a full interval instead of retrying once per second.
-- **Fullscreen pause is now visible in the log**, so "rotation stopped" can be told apart from a crash.
-
-### Notes
-
-- SVG animations (SMIL) are not supported: the Windows wallpaper API (`SPI_SETDESKWALLPAPER`) only displays static images, so animated SVGs render their initial state. This is a Windows platform limitation.
-
-## [0.3.0] - 2026-09-13
+## [0.1.0] - 2026-12-21
 
 ### Added
 
-- **Smart fullscreen pause** — wallpaper rotation pauses while Windows detects a fullscreen game, video, presentation, or other busy fullscreen activity.
-- **Fullscreen status** — the app status panel and system tray tooltip show `Paused (fullscreen)` when automatic pausing is active.
-- **Work / Personal profiles** — configure separate wallpaper folders for work and personal use.
-- **Scheduled context rules** — automatically use the Work folder on selected weekdays and during configured working hours, then switch to Personal outside that schedule.
-- **Manual profile override** — choose `Automatic`, `Force Work`, or `Force Personal` from the settings or system tray.
-- **Context status** — the status panel shows the currently active profile.
-- **Fixed-height settings layout** — advanced settings use an internal scroll area while the `Save Configuration` button remains visible.
-- **Custom settings scrollbar** — added a compact scrollbar styled for both light and dark themes.
-- **Information tooltips** — added explanatory tooltips for fullscreen pause and context rules.
+- Recursive folder scan (any depth, 64-level cap) for JPG, JPEG, PNG, BMP, WebP and SVG, with case-insensitive extensions, stable FNV-1a image IDs, no symlink following, and readable scan issues for missing or unreadable folders.
+- Library index with folder tree, image and folder counts, and persistent library cache in SQLite.
+- Sequential rotation in path order, Global random, and Hierarchical random (AnyFolder, LeafOnly, TopLevelFirst strategies, optional maximum folder depth).
+- Persistent shuffle bags per random mode (continue after restart), cycle reset, and a redo stack plus history fallback for Previous.
+- Persistent history in SQLite with list, pagination, reapply, clear, and missing-file detection.
+- Collection view with thumbnails, debounced search, folder filter with include-subfolders toggle, Name/Recent sort, show-excluded filter, detail panel, open in viewer, reveal in Explorer, copy path, and image/folder exclusions (recursive optional).
+- Dashboard with current wallpaper preview, next-change countdown, rotation state, and quick actions.
+- History, Profiles and Settings views in a new dark-by-default UI with a light theme option.
+- Display styles Fill, Fit, Stretch, Center, Tile and Span, written to the desktop registry values before each change.
+- WebP-to-PNG conversion cache and SVG rasterization at apply time; original files are never modified.
+- Interval range 1 to 1440 minutes with presets and a custom value; settings validation.
+- Pause while on battery; sleep/wake detection (restart timer, at most one change after wake); backwards clock protection.
+- Startup recovery of current wallpaper, remaining interval and shuffle bags.
+- Custom `wshift://` protocol for thumbnails and original images with a content security policy.
+- New tray menu (Open, Next, Previous, Change Now, Pause/Resume with live label, Settings, Exit).
+- New commands: change now, pause, reset cycle, rescan, library summary, list images, folders, exclusions, history, open/reveal/copy, profile override.
+- Original WallShift icon and logo; `LICENSE`, `ATTRIBUTION.md`, `THIRD_PARTY_LICENSES.md`, and documentation set.
+- Legacy settings import from ShufflePaper.
 
 ### Changed
 
-- Removed the experimental smooth crossfade after it caused unreliable black overlays during wallpaper changes. Wallpaper changes remain instant and reliable.
-- Existing settings files remain compatible through defaults for all new options.
-- All context-rule settings and profile actions use English labels.
-
-## [0.2.0] - 2026-07-08
-
-### Added
-
-- **Previous button** — go back through your wallpaper history, up to 50 images, with the new **Previous** control in the app window or system tray menu.
-- **Undo/redo navigation** — pressing **Next** right after **Previous** returns forward through skipped wallpapers instead of selecting a new one.
-- **No-repeat shuffle** — Shuffle mode shows every image in the folder once before repeating any of them. Adding or removing images is picked up automatically on the next rotation cycle. Windows' built-in slideshow cannot do this.
+- Rebranded to WallShift: product name, identifier `com.wallshift.app`, executable `WallShift.exe`, data folder `%LOCALAPPDATA%\WallShift`.
+- Window is a native 1120x720 resizable window instead of a 480x800 frameless window; the custom drag/resize/hide commands were removed.
+- Settings file moved to the Tauri config dir with new default values (`theme` dark, `auto_rotate` on, `random_mode` global, style Fill, interval 15 minutes).
+- Frontend state is pushed by `state-changed` events instead of polling `get_status` every 2 seconds.
+- State snapshot carries structured rotation state, current wallpaper info, library summary and last error.
 
 ### Fixed
 
-- Manual **Next** correctly resets the auto-rotation timer, so the next-change countdown stays accurate after manual skips.
+- Corrupt or missing image files never crash the app; failed candidates are skipped and recorded in history/state safely.
+- Invalid settings are rejected with a clear error instead of causing a once-per-second rotation loop.
+- Unreadable folders no longer abort a scan.
+- JSON settings that are unreadable or invalid now write a log warning before falling back to defaults.
 
-## [0.1.0] - 2026-06-28
+### Origin
 
-First release of ShufflePaper: a lightweight, open-source wallpaper rotator for Windows. Zero telemetry, zero ads, and zero accounts.
-
-### What's new
-
-- Frameless window with a custom title bar and drag support.
-- Auto-resize window based on content.
-- Close-to-system-tray button.
-- Dark/light theme toggle with system preference support.
-- Configurable wallpaper rotation intervals from 1 minute to 24 hours.
-- Shuffle and Sequential rotation modes.
-- Manual **Next** / **Previous** controls.
-- Start with Windows option.
-- System tray with a quick menu.
-- Local wallpaper-folder browser with image validation.
-- Privacy-friendly operation with no network access and no telemetry.
-
-Download `shuffle-paper.exe` and run it. No installation required.
-
-[0.4.0]: https://github.com/jcsm/ShufflePaper/releases/tag/v0.4.0
-[0.3.0]: https://github.com/jcsm/ShufflePaper/releases/tag/v0.3.0
-[0.2.0]: https://github.com/jcsm/ShufflePaper/releases/tag/v0.2.0
-[0.1.0]: https://github.com/jcsm/ShufflePaper/releases/tag/v0.1.0
+WallShift 0.1.0 is derived from ShufflePaper 0.4.0 (commit `3bbd1f6f207a9dc8685dc0dda90eb67532a6cf8e`). See [ATTRIBUTION.md](ATTRIBUTION.md) for details.

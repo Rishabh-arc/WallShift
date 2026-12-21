@@ -1,132 +1,64 @@
-<p align="center">
-  <img src="src-tauri/icons/icon.png" alt="ShufflePaper icon" width="100" />
-</p>
+# WallShift
 
-# ShufflePaper
+WallShift is a desktop wallpaper manager for Windows 11. It rotates wallpapers from your own folders, never repeats an image until every image has been shown, and keeps a full history of what it applied. It runs offline and in the system tray.
 
-![ShufflePaper screenshot](screenshot.png)
-
-<p>
-  <a href="https://github.com/jcsm/ShufflePaper/releases/latest">
-    <img src="https://img.shields.io/github/v/release/jcsm/ShufflePaper" alt="Latest Release" />
-  </a>
-  <a href="https://github.com/jcsm/ShufflePaper/releases/latest">Download here</a>
-</p>
+![WallShift](src-tauri/icons/icon.png)
 
 ## Features
 
-- Select a folder of wallpapers
-- Configurable rotation intervals (1 minute to 24 hours)
-- Shuffle or Sequential rotation mode
-- Shuffle mode never repeats an image until all have been shown once (Windows' built-in slideshow can't do this)
-- **SVG wallpaper support** — SVG files are rasterized to a screen-resolution PNG and cached, including embedded CSS styling and system-font text (animations are not supported; see below)
-- Next / Previous manual controls with undo history (also in the tray menu)
-- Start with Windows (togglable)
-- Smart fullscreen pause for games, videos, and presentations
-- Work / Personal context profiles with schedules and tray overrides
-- Fixed-height settings window with internal scrolling
-- Lives in the system tray with quick menu
-- Privacy-friendly: no network, no telemetry
+- **Recursive folder scan**: pick a root folder and WallShift finds images in every subfolder, at any depth.
+- **Supported formats**: JPG, JPEG, PNG, BMP, WebP and SVG (case-insensitive). WebP and SVG are converted or rasterized to a cached PNG before they are applied. Your original files are never changed, moved, or deleted.
+- **Two rotation orders**: Sequential (path order) and Random.
+- **Two random modes**:
+  - **Global**: every image has the same chance.
+  - **Hierarchical**: a folder is chosen first, then an image inside it, so a folder with 1000 images has the same weight as a folder with 1. Folder strategies: Any folder, Leaf folders only, Top-level category first. Optional maximum folder depth.
+  - Both modes use separate shuffle bags that survive restarts. Reset the cycle at any time.
+- **Persistent history**: every applied wallpaper is stored with its time and mode. Reapply, open, reveal in Explorer, or copy the path.
+- **Collection view**: browse thumbnails, search by name or folder, filter by folder (with or without subfolders), sort by name or recent use, inspect dimensions, size and format, and exclude single images or whole folders (optionally recursive).
+- **Display styles**: Fill, Fit, Stretch, Center, Tile, Span.
+- **Interval**: 1 minute to 24 hours (1–1440 minutes), with presets and a custom value.
+- **Pausing**: manual pause/resume, pause on fullscreen apps, pause while on battery.
+- **Sleep and wake aware**: after sleep the timer restarts from wake time and never fires a burst of changes. Clock changes are handled safely.
+- **Restart recovery**: the current wallpaper, the remaining time, and the shuffle bags are restored after a restart.
+- **Work / Personal profiles**: separate folders with a weekday and hour schedule, plus a forced override.
+- **Start with Windows**: optional autostart (launches hidden in the tray).
+- **Tray**: Open, Next, Previous, Change Now, Pause/Resume (label follows state), Settings, Exit. Closing the window hides it to the tray.
+- **Dashboard**: preview of the current wallpaper, next-change countdown, rotation state, and quick actions.
+- **Dark and light themes** (plus follow system).
+- **Offline and private**: no network calls, no accounts, no telemetry, no analytics, no ads.
 
-## Prerequisites
+## Where data is stored
 
-- [Node.js](https://nodejs.org/) (>= 16)
-- [Rust](https://www.rust-lang.org/) (>= 1.70)
-- Cargo
-- Visual Studio Build Tools / MSVC (for Rust `windows` crate on Windows)
+| Data | Location |
+|---|---|
+| Settings | `%APPDATA%\com.wallshift.app\settings.json` |
+| Database (history, shuffle bags, library cache, current state) | `%LOCALAPPDATA%\WallShift\wallshift.db` |
+| Log file | `%LOCALAPPDATA%\WallShift\logs\wallshift.log` |
+| Thumbnails | `%LOCALAPPDATA%\WallShift\thumbs` |
+| WebP conversion cache | `%LOCALAPPDATA%\WallShift\convert-cache` |
+| SVG cache | `%LOCALAPPDATA%\WallShift\svg-cache` |
 
-## Dependencies
+On first start WallShift imports settings from a previous ShufflePaper installation (`%APPDATA%\com.shuffle-paper.dev\settings.json`) when no WallShift settings file exists yet.
 
-- **Frontend**: Vue 3, TypeScript, Vite, Tailwind CSS
-- **Backend**: Tauri v2, Rust
-- **Rust crates**: `windows`, `serde`, `serde_json`, `rand`, `chrono`, `resvg` (SVG rendering)
-- **Tauri plugins**: `tauri-plugin-dialog`, `tauri-plugin-autostart`
+## Limitations
 
-## Installation
+- Windows applies one image with one style across all monitors. Per-monitor different wallpapers are not supported.
+- Animated SVG files are not animated on the desktop. Only the static first frame is shown.
+- The interval range is 1 to 1440 minutes.
+- History stores paths and IDs only. If a file is moved or deleted, the history marks it as missing.
 
-```powershell
-git clone https://github.com/jcsm/ShufflePaper.git
-cd ShufflePaper
-npm install
-```
+## Download and build
 
-## Run in Development
-
-```powershell
-npm run tauri dev
-```
-
-This starts the Vite dev server and launches the Tauri app in debug mode.
-
-## Build for Production
-
-```powershell
-npm run tauri build
-```
-
-The installer / executable will be generated in `src-tauri/target/release/`.
+See [docs/BUILD.md](docs/BUILD.md) for prerequisites, commands, tests, and the installer location. The output installer is `src-tauri/target/release/bundle/nsis/WallShift_0.1.0_x64-setup.exe`.
 
 ## Usage
 
-1. Click **Browse** to select a folder containing wallpapers (jpg, jpeg, png, bmp, webp, svg).
-2. Choose a rotation interval from the dropdown.
-3. Select **Shuffle** or **Sequential** mode.
-4. Optionally enable **Pause on fullscreen apps** to stop automatic rotations while Windows detects a fullscreen game, video, presentation, or other busy fullscreen activity.
-5. Optionally enable **Context rules** to use separate wallpaper folders for Work and Personal profiles.
-6. Enable **Start with Windows** if you want the app to launch on boot.
-7. Click **Save Configuration**.
-8. Use the system tray icon for quick access: Next Wallpaper, Previous Wallpaper, Pause / Resume, profile override, Settings, and Exit.
+- **Dashboard**: see the current wallpaper and countdown. Use Previous, Next, Change Now, Pause/Resume and Rescan. Choose a folder when none is set.
+- **Collection**: search, filter, sort, open, reveal, copy path, and exclude images or folders.
+- **History**: review applied wallpapers, reapply one, or clear the list.
+- **Profiles**: enable profiles, choose work and personal folders, set work days and hours, and force a profile.
+- **Settings**: folder, rotation rules, appearance, Windows autostart, pausing, shuffle cycle reset, and the log file.
 
-### Context rules
+## Credits
 
-![ShufflePaper context rules](screenshot_context_rules.png)
-
-When **Context rules** is enabled, ShufflePaper selects the wallpaper folder based on the current profile:
-
-- During selected work days and working hours, wallpapers are selected from the **Work folder**.
-- Outside working hours and on non-working days, wallpapers are selected from the **Personal folder**.
-- Work days default to Monday through Friday.
-- Working hours default to 09:00–18:00.
-- The **Mode** selector supports `Automatic`, `Force Work`, and `Force Personal`.
-- A forced profile remains active until `Automatic` is selected again, regardless of the schedule.
-- If a profile folder is not configured, ShufflePaper falls back to the main **Wallpaper Folder** so the existing single-folder workflow continues to work.
-
-The active profile is shown in the **Status** panel. The same profile override is available from the system tray under **Profile**.
-
-### Fullscreen pause
-
-When **Pause on fullscreen apps** is enabled, ShufflePaper uses Windows notification-state detection rather than window-size comparisons. If Windows reports a fullscreen Direct3D game, presentation mode, or busy fullscreen activity, the current rotation tick is skipped without queuing a pending wallpaper change. Rotation resumes on the next normal interval after fullscreen activity ends.
-
-## Project Structure
-
-```
-ShufflePaper/
-├── src-tauri/
-│   └── src/
-│       ├── commands.rs   # Tauri IPC commands
-│       ├── main.rs
-│       ├── lib.rs
-│       ├── scheduler.rs  # Background rotation loop
-│       ├── context.rs    # Work / Personal profile selection
-│       ├── fullscreen.rs # Windows fullscreen-state detection
-│       ├── logging.rs    # Persistent log file and panic hook
-│       ├── scanner.rs    # Folder image scanner
-│       ├── settings.rs   # Config load / save
-│       ├── tray.rs       # System tray menu
-│       ├── state.rs      # App state (Mutex)
-│       └── wallpaper.rs  # Windows wallpaper API
-├── src/
-│   └── App.vue           # Main Vue UI
-├── package.json
-├── vite.config.ts
-├── tauri.conf.json
-└── README.md
-```
-
-## Logs
-
-ShufflePaper writes a log to `%LOCALAPPDATA%\ShufflePaper\logs\shufflepaper.log` (rotated at ~1 MB). It records startup settings, every applied wallpaper, pause/resume transitions, panics, and any failure to apply an image. The **Open log file** button in the status panel opens it. Include the log when reporting a rotation that stopped working.
-
-## License
-
-MIT
+WallShift 0.1.0 is derived from ShufflePaper 0.4.0. See [ATTRIBUTION.md](ATTRIBUTION.md) for the reuse record and [LICENSE](LICENSE) for the MIT license text with the upstream copyright notice. Third-party components are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
