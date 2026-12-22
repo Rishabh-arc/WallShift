@@ -36,7 +36,8 @@
       "nsis": {
         "languages": [
           "English"
-        ]
+        ],
+        "installerIcon": "icons/icon.ico"
       }
     },
     "icon": [

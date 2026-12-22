@@ -35,6 +35,7 @@ All notable changes to WallShift are documented here. The format follows Keep a 
 
 ### Fixed
 
+- App, tray, and installer icon now match the in-app WallShift logo.
 - Corrupt or missing image files never crash the app; failed candidates are skipped and recorded in history/state safely.
 - Invalid settings are rejected with a clear error instead of causing a once-per-second rotation loop.
 - Unreadable folders no longer abort a scan.

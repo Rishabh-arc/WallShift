@@ -134,6 +134,8 @@ async function changeForceMode(value: string) {
   try {
     const mode = value === "Automatic" ? null : (value as Profile);
     await api.setForceMode(mode);
+    // Reload settings so the mode buttons and hint reflect the stored override.
+    await loadSettings();
     await refreshStatus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
