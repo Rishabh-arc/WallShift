@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-vue-next";
 import { useAppState } from "../lib/store";
-import { formatCountdown, imageUrl } from "../lib/format";
+import { formatCountdown, previewUrl } from "../lib/format";
 import * as api from "../lib/api";
 import Button from "../components/ui/Button.vue";
 
@@ -258,7 +258,7 @@ const isEmpty = computed(() => !summary.value || summary.value.image_count === 0
         >
           <div v-if="current && !previewFailed" class="relative">
             <img
-              :src="imageUrl(current.image_id)"
+              :src="previewUrl(current.image_id)"
               :alt="current.file_name"
               class="aspect-[16/9] w-full object-cover"
               draggable="false"
@@ -315,7 +315,7 @@ const isEmpty = computed(() => !summary.value || summary.value.image_count === 0
               </div>
               <div class="mt-3 h-1 w-full overflow-hidden rounded-full bg-raised">
                 <div
-                  class="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
+                  class="h-full rounded-full bg-accent"
                   :style="{ width: `${Math.round(intervalProgress * 100)}%` }"
                 />
               </div>

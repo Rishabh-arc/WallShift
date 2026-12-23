@@ -6,6 +6,7 @@ mod fullscreen;
 mod history;
 mod ids;
 mod logging;
+mod memory;
 mod paths;
 mod power;
 mod protocol;
@@ -65,6 +66,7 @@ pub fn run() {
             commands::list_history,
             commands::clear_history,
             commands::apply_history,
+            commands::apply_image,
             commands::open_in_viewer,
             commands::reveal_in_explorer,
             commands::copy_image_path,
@@ -149,9 +151,8 @@ pub fn run() {
 
             let args: Vec<String> = std::env::args().collect();
             if !args.contains(&"--autostart".to_string()) {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
+                if let Err(err) = create_main_window(app.handle(), true) {
+                    logging::error(format!("could not create main window: {err}"));
                 }
             }
 
@@ -159,15 +160,58 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if let Err(err) = window.hide() {
-                    logging::error(format!("could not hide window: {err}"));
-                }
+                // Close to tray: destroy the window and its WebView2 processes
+                // instead of keeping them hidden. The tray Open item creates
+                // the window again. This keeps memory near zero in the tray.
                 api.prevent_close();
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    if let Err(err) = webview.destroy() {
+                        logging::error(format!("could not destroy window: {err}"));
+                    }
+                }
+                crate::memory::trim_working_set();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            // The window is destroyed while the app stays in the tray, so there
+            // are moments with no open windows. Do not exit on that.
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }
+
+/// Create the main window. Called at start (normal launch) and from the tray
+/// after the window was destroyed by closing it.
+pub fn create_main_window(
+    app: &tauri::AppHandle,
+    show: bool,
+) -> tauri::Result<tauri::WebviewWindow> {
+    let window = tauri::WebviewWindowBuilder::new(
+        app,
+        "main",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("WallShift")
+    .inner_size(1120.0, 720.0)
+    .min_inner_size(960.0, 640.0)
+    .resizable(true)
+    .visible(false)
+    .additional_browser_args(BROWSER_ARGS)
+    .build()?;
+    if show {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    Ok(window)
+}
+
+/// WebView2 flags that keep CPU and memory low for a small tray app: no GPU
+/// process, a single renderer process, and no background sync or update work.
+/// The default wry flags must be repeated because setting this replaces them.
+const BROWSER_ARGS: &str = "--disable-gpu --renderer-process-limit=1 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-sync --disable-default-apps --no-first-run --disable-extensions --disable-component-update";
 
 /// Rebuild the current wallpaper from the last saved state.
 fn restore_current(

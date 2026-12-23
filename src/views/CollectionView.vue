@@ -13,7 +13,7 @@ import {
 } from "lucide-vue-next";
 import * as api from "../lib/api";
 import { useAppState } from "../lib/store";
-import { formatBytes, formatDateTime, imageUrl } from "../lib/format";
+import { formatBytes, formatDateTime, previewUrl } from "../lib/format";
 import type { FolderSummary, ImageItem, ImageSort } from "../lib/types";
 import Thumb from "../components/Thumb.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
@@ -21,7 +21,7 @@ import Button from "../components/ui/Button.vue";
 import Segmented from "../components/ui/Segmented.vue";
 import SelectField from "../components/ui/SelectField.vue";
 
-const PAGE_SIZE = 120;
+const PAGE_SIZE = 60;
 
 const { state, refreshStatus, setView } = useAppState();
 
@@ -42,6 +42,7 @@ const selected = ref<ImageItem | null>(null);
 const folderRecursive = ref(true);
 const notice = ref("");
 const detailFailed = ref(false);
+const settingId = ref<string | null>(null);
 let searchTimer: number | undefined;
 let noticeTimer: number | undefined;
 
@@ -205,6 +206,22 @@ async function run(action: () => Promise<unknown>, doneMessage?: string) {
     if (doneMessage) flash(doneMessage);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
+  }
+}
+
+async function setItemWallpaper(item: ImageItem) {
+  if (settingId.value) return;
+  settingId.value = item.image_id;
+  error.value = "";
+  try {
+    const ok = await api.applyImage(item.image_id);
+    if (!ok) throw new Error("Could not set this image as wallpaper");
+    await refreshStatus().catch(() => {});
+    flash("Wallpaper set");
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    settingId.value = null;
   }
 }
 
@@ -373,48 +390,59 @@ async function confirmAction() {
 
         <template v-else>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(185px,1fr))] gap-x-4 gap-y-5">
-            <button
-              v-for="item in items"
-              :key="item.image_id"
-              type="button"
-              class="group block w-full rounded-[14px] text-left kbd-focus"
-              @click="selected = item"
-            >
-              <div
-                class="relative overflow-hidden rounded-[14px] ring-1 transition-[box-shadow] duration-150"
-                :class="
-                  selected?.image_id === item.image_id
-                    ? 'ring-2 ring-accent'
-                    : 'ring-line group-hover:ring-line-strong'
-                "
+            <div v-for="item in items" :key="item.image_id" class="group relative rounded-[14px]">
+              <button
+                type="button"
+                class="block w-full rounded-[14px] text-left kbd-focus"
+                @click="selected = item"
               >
-                <Thumb
-                  :image-id="item.image_id"
-                  :alt="item.file_name"
-                  class="transition-transform duration-300 group-hover:scale-[1.035]"
-                />
-                <span
-                  v-if="item.excluded"
-                  class="badge absolute left-2 top-2 z-10 bg-bg/85 text-accent backdrop-blur-sm"
+                <div
+                  class="relative overflow-hidden rounded-[14px] ring-1 transition-[box-shadow] duration-150"
+                  :class="
+                    selected?.image_id === item.image_id
+                      ? 'ring-2 ring-accent'
+                      : 'ring-line group-hover:ring-line-strong'
+                  "
                 >
-                  Excluded
-                </span>
-                <span
-                  v-if="item.missing"
-                  class="badge absolute right-2 top-2 z-10 bg-danger text-bg"
-                >
-                  Missing
-                </span>
-              </div>
-              <div class="mt-2 px-0.5">
-                <div class="truncate text-[13px] font-medium" :title="item.file_name">
-                  {{ item.file_name }}
+                  <Thumb
+                    :image-id="item.image_id"
+                    :alt="item.file_name"
+                    class="transition-transform duration-300 group-hover:scale-[1.035]"
+                  />
+                  <span
+                    v-if="item.excluded"
+                    class="badge absolute left-2 top-2 z-10 bg-bg/90 text-accent"
+                  >
+                    Excluded
+                  </span>
+                  <span
+                    v-if="item.missing"
+                    class="badge absolute right-2 top-2 z-10 bg-danger text-bg"
+                  >
+                    Missing
+                  </span>
                 </div>
-                <div class="truncate text-xs text-muted" :title="item.folder">
-                  {{ item.folder || "Root folder" }}
+                <div class="mt-2 px-0.5">
+                  <div class="truncate text-[13px] font-medium" :title="item.file_name">
+                    {{ item.file_name }}
+                  </div>
+                  <div class="truncate text-xs text-muted" :title="item.folder">
+                    {{ item.folder || "Root folder" }}
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+              <button
+                v-if="!item.missing"
+                type="button"
+                class="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-bg/90 px-2.5 py-1 text-[11px] font-semibold text-text opacity-0 shadow-float ring-1 ring-line-strong transition-opacity duration-150 hover:bg-accent hover:text-accent-fg focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-60"
+                :disabled="settingId === item.image_id"
+                title="Set as wallpaper"
+                @click="setItemWallpaper(item)"
+              >
+                <ImageIcon class="h-3 w-3" />
+                Set
+              </button>
+            </div>
           </div>
 
           <div v-if="items.length < total" class="mt-7 flex justify-center">
@@ -462,7 +490,7 @@ async function confirmAction() {
       <div class="overflow-hidden rounded-[14px] bg-raised ring-1 ring-line">
         <img
           v-if="!selected.missing && !detailFailed"
-          :src="imageUrl(selected.image_id)"
+          :src="previewUrl(selected.image_id)"
           :alt="selected.file_name"
           class="aspect-[4/3] w-full object-contain"
           draggable="false"
@@ -505,6 +533,15 @@ async function confirmAction() {
       </dl>
 
       <div class="flex flex-col gap-2">
+        <Button
+          variant="primary"
+          class="w-full"
+          :disabled="selected.missing || settingId === selected.image_id"
+          @click="setItemWallpaper(selected)"
+        >
+          <ImageIcon class="h-4 w-4" />
+          {{ settingId === selected.image_id ? "Setting…" : "Set as wallpaper" }}
+        </Button>
         <Button
           variant="secondary"
           class="w-full"

@@ -1,15 +1,15 @@
 # Testing
 
-## Release verification results (0.1.0, 2026-12-21; updated 2026-12-22 after post-release fixes)
+## Release verification results (0.1.0, 2026-12-21; updated 2026-12-23 after CPU/memory and preview fixes)
 
 | Check | Result |
 |---|---|
-| `cargo test` (src-tauri) | Pass — 73 passed, 0 failed |
+| `cargo test` (src-tauri) | Pass — 75 passed, 0 failed |
 | `cargo clippy --all-targets -- -D warnings` | Pass — exit 0 |
 | `npm run build` (`vue-tsc --noEmit && vite build`) | Pass — exit 0 |
 | `npm run tauri build -- --bundles nsis` | Pass — installer built |
-| `src-tauri/target/release/WallShift.exe` | Built (rebuilt 2026-12-22), 16,200,704 bytes; version info ProductName WallShift, FileVersion 0.1.0 |
-| `src-tauri/target/release/bundle/nsis/WallShift_0.1.0_x64-setup.exe` | Built (rebuilt 2026-12-22), 4,398,620 bytes (~4.20 MiB) |
+| `src-tauri/target/release/WallShift.exe` | Built (rebuilt 2026-12-23), 16,308,224 bytes; version info ProductName WallShift, FileVersion 0.1.0 |
+| `src-tauri/target/release/bundle/nsis/WallShift_0.1.0_x64-setup.exe` | Built (rebuilt 2026-12-23), 4,421,635 bytes (~4.22 MiB) |
 | Startup smoke test (release exe started, 7 s, then stopped) | Pass — process ran, log showed startup, restored state (0 images, no folder), tray state "No wallpapers — profile Automatic"; no errors in log |
 
 Not verified automatically: the manual GUI checklist below, the 10-minute hidden resource measurement, the installer install/uninstall test, and the autostart registry check. These need a person at the desktop. The MSI (WiX) bundle target was not built; the NSIS installer is the release installer.
@@ -94,7 +94,7 @@ Mark each item Pass or Fail and add a short note. Use a real folder tree with su
 | 29 | Unicode and very long paths (>260 chars): scan, thumbnail, apply, history work | Pass | Unicode name and >260-char path scanned, applied and recorded; the long path appears in Collection and History. |
 | 30 | Multi-display: style applies across displays with one image (documented limitation) | Not run | Machine has one display (1920x1080); behavior is documented in docs/ARCHITECTURE.md. |
 | 31 | Log file opens from Settings; no polling requests appear in the log | Pass | Open log file calls the opener plugin and returns the log path; the log contains events only, no polling requests. |
-| 32 | Clean install with the NSIS installer, Start Menu entry, tray icon, uninstall | Not run | Needs a person at the desktop; installer rebuilt 2026-12-22 (4,398,620 bytes). |
+| 32 | Clean install with the NSIS installer, Start Menu entry, tray icon, uninstall | Not run | Needs a person at the desktop; installer rebuilt 2026-12-23 (4,421,635 bytes). |
 
 ## Resource measurement procedure and results
 
@@ -109,9 +109,9 @@ Procedure:
 
 | Measurement | Result |
 |---|---|
-| Idle working set (window hidden, 10 min) | Not measured — run the procedure above |
-| Idle private memory (window hidden, 10 min) | Not measured — run the procedure above |
-| Idle CPU over 60 s (window hidden) | Not measured — run the procedure above |
+| Idle working set (window hidden, 10 min) | 7.4 MB total right after closing to the tray: WebView2 processes exit, only `WallShift.exe` stays. `--autostart` starts with no window and 0 WebView2 processes (15.3 MB working set). |
+| Idle private memory (window hidden, 10 min) | 6.3 MB for `WallShift.exe` with the window closed; with the window open, Windows "memory" (private working set) was 6.4 MB across all processes after the 30-second trim (34 MB working set total). |
+| Idle CPU over 60 s (window hidden) | ~0.5% of one core with the window open in Collection (0.08 CPU-seconds over 15 s after removing the endless animations); no WebView2 process runs while closed to the tray. |
 | Active wallpaper change time | Not measured — run the procedure above |
-| Installer size | 4,249,280 bytes (~4.05 MiB), NSIS `WallShift_0.1.0_x64-setup.exe` |
+| Installer size | 4,421,635 bytes (~4.22 MiB), NSIS `WallShift_0.1.0_x64-setup.exe` |
 | Clean install / uninstall check | Not run — needs a person at the desktop |

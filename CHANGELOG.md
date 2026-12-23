@@ -2,6 +2,20 @@
 
 All notable changes to WallShift are documented here. The format follows Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- Set any image as wallpaper directly from the Collection view (card action and detail panel).
+
+### Fixed
+
+- Previews now load for files whose extension does not match their content (for example a JPEG named `.png`) and for PNG files with transparency.
+- Dashboard and detail previews use a cached 1280 px preview instead of decoding the full 4K original.
+- Much lower idle CPU: removed the endless status animation, the progress bar transition and the shimmer animation; the scheduler no longer redraws the tray every second.
+- Much lower memory use: the webview is destroyed when the window is closed to the tray and recreated on open, starts only on demand for autostart, WebView2 runs without a GPU process, thumbnail decoding is limited to two images at a time, and unused working-set pages are released every 30 seconds.
+- README simplified and its icon reduced in size.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

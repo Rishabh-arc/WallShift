@@ -156,6 +156,14 @@ impl Library {
         ids
     }
 
+    /// Whether at least one image is included in rotation. Checks without
+    /// allocating a list, for code that runs on every scheduler tick.
+    pub fn has_included(&self, settings: &AppSettings) -> bool {
+        self.images
+            .iter()
+            .any(|img| !self.is_excluded(img, settings))
+    }
+
     /// Included images in path order (the sequential rotation order).
     pub fn included_images(&self, settings: &AppSettings) -> Vec<&ImageEntry> {
         self.images

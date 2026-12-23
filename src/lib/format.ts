@@ -3,9 +3,9 @@ export function thumbUrl(id: string): string {
   return `http://wshift.localhost/thumb/${encodeURIComponent(id)}`;
 }
 
-/** URL of the original image served by the `wshift://` protocol. */
-export function imageUrl(id: string): string {
-  return `http://wshift.localhost/image/${encodeURIComponent(id)}`;
+/** URL of the cached preview served by the `wshift://` protocol. */
+export function previewUrl(id: string): string {
+  return `http://wshift.localhost/preview/${encodeURIComponent(id)}`;
 }
 
 export function formatBytes(n: number): string {

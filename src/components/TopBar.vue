@@ -90,13 +90,7 @@ const toneClass = computed(() => {
       title="Rotation status"
       @click="setView('dashboard')"
     >
-      <span class="relative flex h-2 w-2">
-        <span
-          v-if="state.status?.rotation_state === 'Active'"
-          class="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-50"
-        />
-        <span class="relative inline-flex h-2 w-2 rounded-full" :class="toneClass" />
-      </span>
+      <span class="relative inline-flex h-2 w-2 rounded-full" :class="toneClass" />
       {{ stateLabel }}
     </button>
   </header>

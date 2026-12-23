@@ -96,8 +96,15 @@ static LAST_STATE_LABEL: Mutex<Option<String>> = Mutex::new(None);
 pub fn start_scheduler(app: AppHandle) {
     thread::spawn(move || {
         let mut last_tick = Instant::now();
+        let mut last_trim = Instant::now();
         loop {
             thread::sleep(Duration::from_secs(1));
+            // Release unused pages back to Windows every half minute so the
+            // idle app stays small and does not grow over the day.
+            if last_trim.elapsed() >= Duration::from_secs(30) {
+                last_trim = Instant::now();
+                crate::memory::trim_working_set();
+            }
             let gap = last_tick.elapsed();
             last_tick = Instant::now();
             let tick_app = app.clone();
@@ -138,7 +145,7 @@ fn tick(app: &AppHandle) {
     let on_battery = settings.pause_on_battery && crate::power::is_on_battery();
     *lock(&state.is_fullscreen_paused) = fullscreen;
     *lock(&state.is_battery_paused) = on_battery;
-    let has_images = !lock(&state.library).included_ids(&settings).is_empty();
+    let has_images = lock(&state.library).has_included(&settings);
     let rotation = rotation_state(&settings, manually_paused, fullscreen, on_battery, has_images);
     update_tray_tooltip(app, rotation, &settings, manually_paused);
     if rotation != RotationState::Active {
@@ -367,7 +374,6 @@ fn update_tray_tooltip(
     settings: &AppSettings,
     manually_paused: bool,
 ) {
-    crate::tray::update_toggle_label(manually_paused);
     let label = rotation.label();
     let profile = if settings.context_rules_enabled {
         crate::context::profile_label(Some(crate::context::active_profile(
@@ -392,6 +398,9 @@ fn update_tray_tooltip(
         *last = Some(text.clone());
     }
 
+    // The tray item round-trips to the UI thread, so only touch it when the
+    // state (and therefore the label) actually changed.
+    crate::tray::update_toggle_label(manually_paused);
     if let Some(tray) = app.tray_by_id("main-tray") {
         let _ = tray.set_tooltip(Some(text));
     }

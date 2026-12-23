@@ -92,6 +92,10 @@ export function applyHistory(id: number): Promise<boolean> {
   return call("apply_history", { id });
 }
 
+export function applyImage(imageId: string): Promise<boolean> {
+  return call("apply_image", { imageId });
+}
+
 export function openInViewer(imageId: string): Promise<void> {
   return call("open_in_viewer", { imageId });
 }

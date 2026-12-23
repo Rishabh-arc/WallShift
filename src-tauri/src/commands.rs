@@ -118,7 +118,7 @@ pub fn status_snapshot(app: &AppHandle) -> StatusSnapshot {
     let (summary, has_images) = {
         let library = lock(&state.library);
         let summary = library.summary(&settings);
-        let has_images = !library.included_ids(&settings).is_empty();
+        let has_images = library.has_included(&settings);
         (summary, has_images)
     };
     let rotation = rotation_state(&settings, manually_paused, fullscreen, on_battery, has_images);
@@ -451,21 +451,28 @@ pub fn get_folders(app: AppHandle) -> Vec<FolderSummary> {
     let state = app.state::<AppState>();
     let settings = lock(&state.settings).clone();
     let library = lock(&state.library);
+    // One pass over the images instead of one pass per folder.
+    let mut counts: HashMap<String, (usize, usize)> = HashMap::new();
+    for img in library
+        .images
+        .iter()
+        .filter(|img| !library.is_excluded(img, &settings))
+    {
+        counts.entry(img.folder.clone()).or_default().0 += 1;
+        let mut prefix = String::new();
+        for part in img.folder.split('/') {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(part);
+            counts.entry(prefix.clone()).or_default().1 += 1;
+        }
+    }
     library
         .folders
         .iter()
         .map(|folder| {
-            let prefix = format!("{folder}/");
-            let mut direct = 0;
-            let mut total = 0;
-            for img in library.included_images(&settings) {
-                if img.folder == *folder {
-                    direct += 1;
-                    total += 1;
-                } else if img.folder.starts_with(&prefix) {
-                    total += 1;
-                }
-            }
+            let (direct, total) = counts.get(folder).copied().unwrap_or((0, 0));
             FolderSummary {
                 folder: folder.clone(),
                 depth: folder.split('/').count() as u32,
@@ -562,6 +569,18 @@ pub fn apply_history(app: AppHandle, id: i64) -> bool {
         Some(entry) => apply_explicit(&app, entry.image_id),
         None => false,
     }
+}
+
+/// Set a specific image from the Collection as the wallpaper right now.
+/// Records history and restarts the rotation timer, like picking it in History.
+#[tauri::command(async)]
+pub fn apply_image(app: AppHandle, image_id: String) -> Result<bool, String> {
+    let id = crate::ids::parse(&image_id)?;
+    let applied = apply_explicit(&app, id);
+    if applied {
+        logging::info(format!("wallpaper set from collection: image {id}"));
+    }
+    Ok(applied)
 }
 
 fn library_image(app: &AppHandle, image_id: u64) -> Result<ImageEntry, String> {

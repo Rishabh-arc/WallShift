@@ -16,8 +16,9 @@ WallShift is a Tauri 2 desktop app: a Rust backend (`src-tauri`) and a Vue 3 + T
 | `scheduler.rs` | Single owner of rotation: 1-second tick thread, `RotationState`, pure time helpers (`next_change_at`, `remaining_secs`), wake handling, retry up to 3 candidates, commit of state/meta/history, tray tooltip, `state-changed` events. |
 | `power.rs` | Battery check (`GetSystemPowerStatus`) and wake-gap detection (tick gap > 60 s). |
 | `wallpaper.rs` | `resolve_display_path` (SVG raster, WebP to PNG), `save_style` (registry `WallpaperStyle`/`TileWallpaper`), `set_wallpaper` (SPI without blocking broadcast, then non-blocking notify). |
-| `thumbs.rs` | Cached JPEG thumbnails (max edge 480, quality 80) keyed by image ID and modification time; header-only dimension probe. |
-| `protocol.rs` | `wshift://` protocol serving `/thumb/{id}` and `/image/{id}` with 404 on unknown routes. |
+| `thumbs.rs` | Cached JPEG thumbnails (max edge 480) and previews (max edge 1280), quality 80, keyed by image ID and modification time; content-based decode (ignores wrong extensions), at most 2 parallel decodes, header-only dimension probe. |
+| `protocol.rs` | `wshift://` protocol serving `/thumb/{id}`, `/preview/{id}` and `/image/{id}` with 404 on unknown routes. |
+| `memory.rs` | Windows working-set trim for `WallShift.exe` and its WebView2 child processes; called every 30 s and when the window closes to the tray. |
 | `history.rs` | History entry conversion and DB operations: record (skip consecutive duplicates), list, find, clear, last applied time, recent-used map. |
 | `fullscreen.rs` | Upstream fullscreen check (`SHQueryUserNotificationState`). |
 | `context.rs` | Upstream Work/Personal profile resolution and schedule. |
@@ -25,7 +26,7 @@ WallShift is a Tauri 2 desktop app: a Rust backend (`src-tauri`) and a Vue 3 + T
 | `logging.rs` | Rotating log file and panic hook. |
 | `tray.rs` | Tray icon and menu: Open, Next, Previous, Change Now, Pause/Resume (label follows state), Settings, Exit. Actions run on worker threads. |
 | `commands.rs` | Thin IPC commands and `StatusSnapshot` / `emit_state`. |
-| `lib.rs` | Builder: plugins (dialog, opener, autostart), `wshift://` protocol, command list, setup (state restore, tray, scheduler, background startup scan), close-to-tray. |
+| `lib.rs` | Builder: plugins (dialog, opener, autostart), `wshift://` protocol, command list, setup (state restore, tray, scheduler, background startup scan). The main window is created on demand (not on `--autostart`) and destroyed on close to tray; tray Open recreates it. |
 
 ## Data flow
 

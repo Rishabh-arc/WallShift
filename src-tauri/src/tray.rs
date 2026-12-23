@@ -43,7 +43,17 @@ fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        return;
     }
+    // Closing the window destroyed it together with its WebView2 processes.
+    // Recreate it on a worker thread (creating a webview on the main thread
+    // inside an event handler can deadlock on Windows).
+    let app = app.clone();
+    run_off_main_thread("open", move || {
+        if let Err(err) = crate::create_main_window(&app, true) {
+            logging::error(format!("could not open main window: {err}"));
+        }
+    });
 }
 
 pub fn create_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {

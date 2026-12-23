@@ -42,7 +42,13 @@ pub fn resolve_display_path(path: &str) -> Result<PathBuf, String> {
         _ => {
             // Windows accepts a corrupt image path without an error and just
             // keeps the old wallpaper, so check the header before applying.
-            if let Err(err) = image::image_dimensions(source) {
+            // Read the header format instead of trusting the extension, so a
+            // JPEG saved as `.png` is still accepted.
+            let result = image::ImageReader::open(source)
+                .and_then(|reader| reader.with_guessed_format())
+                .map_err(|err| err.to_string())
+                .and_then(|reader| reader.into_dimensions().map_err(|err| err.to_string()));
+            if let Err(err) = result {
                 return Err(format!("not a readable image {path}: {err}"));
             }
             Ok(source.to_path_buf())
@@ -66,7 +72,7 @@ fn convert_webp(source: &Path) -> Result<PathBuf, String> {
         return Ok(target);
     }
 
-    let image = image::open(source)
+    let image = crate::thumbs::decode_image(&source.to_string_lossy())
         .map_err(|e| format!("could not decode WebP {}: {e}", source.display()))?;
     let tmp = target.with_extension("png.tmp");
     image
